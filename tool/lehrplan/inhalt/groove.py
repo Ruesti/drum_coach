@@ -24,7 +24,7 @@ UEBUNGEN = [
             zeile(HH=HH8, SN=SN24, BD=[BD13, BD_1_3_3U, BD_1_1U_3, BD_1_3U])),
            65, 95),
     Uebung('groove.1.offene_hihat', 'groove', 1, 'Rock beat with open hi-hat',
-           'Hi-Hat auf der 4+ kurz öffnen und auf der 1 wieder schließen — das gibt dem Beat Schwung.',
+           'Hi-Hat auf der 4+ (in Zeile 2 auch auf der 2+) kurz öffnen und auf dem nächsten Schlag wieder schließen.',
            (zeile(HH=[HH8, HH8_OFFEN_4U, HH8, HH8_OFFEN_4U], HO=[PAUSE, HO_4U, PAUSE, HO_4U], SN=SN24, BD=BD13),
             zeile(HH=[HH8_OFFEN_2U_4U, HH8, HH8_OFFEN_2U_4U, HH8_OFFEN_4U],
                   HO=[HO_2U_4U, PAUSE, HO_2U_4U, HO_4U], SN=SN24, BD=BD13)),

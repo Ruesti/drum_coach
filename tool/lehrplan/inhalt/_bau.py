@@ -62,7 +62,8 @@ def rock(bd4: str = BD13, bd: str = BD13) -> dict[str, list[str]]:
 # Fill-Takte: Hände-Spuren des vierten Takts (Hi-Hat pausiert ab dem Fill)
 FILL_4 = dict(HH=HH8_BIS_4, SN='-4 L4 -4 R8 L8')
 FILL_34 = dict(HH=HH8_BIS_3, SN='-4 L4 R8 L8 R8 L8')
-FILL_34_TOMS = dict(HH=HH8_BIS_3, SN='-4 L4 R8 L8 -4', T1='-2 -4 R8 -8', F1='-2 -4 -8 L8')
+# Tom 1 und Stand-Tom beide rechts: die Arme kreuzen nicht
+FILL_34_TOMS = dict(HH=HH8_BIS_3, SN='-4 L4 R8 L8 -4', T1='-2 -4 R8 -8', F1='-2 -4 -8 R8')
 
 
 def mit_fill(fill: dict[str, str], crash: bool = False, bd: str = BD13) -> str:

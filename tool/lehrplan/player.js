@@ -3,7 +3,7 @@
 (function () {
   'use strict';
   const TAKT = 96; // Ticks je 4/4-Takt (24 je Viertel)
-  let ctx = null, noise = null, timer = null, cur = null;
+  let ctx = null, noise = null, timer = null, cur = null, bus = null;
 
   function audio() {
     if (!ctx) {
@@ -16,56 +16,57 @@
     return ctx;
   }
 
-  function env(t, vol, decay) {
+  // Jeder Klang hängt am Bus der laufenden Wiedergabe; stop() trennt den Bus ab.
+  function env(out, t, vol, decay) {
     const g = ctx.createGain();
     g.gain.setValueAtTime(vol, t);
     g.gain.exponentialRampToValueAtTime(0.001, t + decay);
-    g.connect(ctx.destination);
+    g.connect(out);
     return g;
   }
-  function tone(t, type, f0, f1, vol, decay) {
+  function tone(out, t, type, f0, f1, vol, decay) {
     const o = ctx.createOscillator();
     o.type = type;
     o.frequency.setValueAtTime(f0, t);
     if (f1 !== f0) o.frequency.exponentialRampToValueAtTime(f1, t + decay * 0.6);
-    o.connect(env(t, vol, decay));
+    o.connect(env(out, t, vol, decay));
     o.start(t); o.stop(t + decay + 0.05);
   }
-  function hiss(t, filt, freq, vol, decay) {
+  function hiss(out, t, filt, freq, vol, decay) {
     const s = ctx.createBufferSource();
     s.buffer = noise;
     const f = ctx.createBiquadFilter();
     f.type = filt; f.frequency.value = freq;
-    s.connect(f); f.connect(env(t, vol, decay));
+    s.connect(f); f.connect(env(out, t, vol, decay));
     s.start(t); s.stop(t + decay + 0.05);
   }
 
   const KLANG = {
-    BD: (t, v) => tone(t, 'sine', 150, 45, v * 1.2, 0.35),
-    SN: (t, v) => { hiss(t, 'highpass', 1200, v * 0.7, 0.18); tone(t, 'triangle', 190, 160, v * 0.5, 0.1); },
-    SR: (t, v) => tone(t, 'square', 820, 820, v * 0.25, 0.04),
-    HH: (t, v) => hiss(t, 'highpass', 7500, v * 0.45, 0.05),
-    HO: (t, v) => hiss(t, 'highpass', 6500, v * 0.45, 0.4),
-    HP: (t, v) => hiss(t, 'highpass', 6000, v * 0.3, 0.03),
-    T1: (t, v) => tone(t, 'sine', 240, 170, v, 0.3),
-    T2: (t, v) => tone(t, 'sine', 190, 135, v, 0.32),
-    F1: (t, v) => tone(t, 'sine', 130, 95, v, 0.4),
-    F2: (t, v) => tone(t, 'sine', 105, 75, v, 0.45),
-    C1: (t, v) => hiss(t, 'highpass', 4500, v * 0.5, 1.3),
-    C2: (t, v) => hiss(t, 'highpass', 3800, v * 0.5, 1.3),
-    CH: (t, v) => hiss(t, 'bandpass', 3000, v * 0.6, 1.0),
-    SP: (t, v) => hiss(t, 'highpass', 7000, v * 0.5, 0.5),
-    RD: (t, v) => { hiss(t, 'highpass', 8500, v * 0.3, 0.45); tone(t, 'sine', 3100, 3100, v * 0.08, 0.4); },
-    RB: (t, v) => { tone(t, 'sine', 2500, 2500, v * 0.25, 0.6); tone(t, 'sine', 3700, 3700, v * 0.12, 0.5); },
+    BD: (o, t, v) => tone(o, t, 'sine', 150, 45, v * 1.2, 0.35),
+    SN: (o, t, v) => { hiss(o, t, 'highpass', 1200, v * 0.7, 0.18); tone(o, t, 'triangle', 190, 160, v * 0.5, 0.1); },
+    SR: (o, t, v) => tone(o, t, 'square', 820, 820, v * 0.25, 0.04),
+    HH: (o, t, v) => hiss(o, t, 'highpass', 7500, v * 0.45, 0.05),
+    HO: (o, t, v) => hiss(o, t, 'highpass', 6500, v * 0.45, 0.4),
+    HP: (o, t, v) => hiss(o, t, 'highpass', 6000, v * 0.3, 0.03),
+    T1: (o, t, v) => tone(o, t, 'sine', 240, 170, v, 0.3),
+    T2: (o, t, v) => tone(o, t, 'sine', 190, 135, v, 0.32),
+    F1: (o, t, v) => tone(o, t, 'sine', 130, 95, v, 0.4),
+    F2: (o, t, v) => tone(o, t, 'sine', 105, 75, v, 0.45),
+    C1: (o, t, v) => hiss(o, t, 'highpass', 4500, v * 0.5, 1.3),
+    C2: (o, t, v) => hiss(o, t, 'highpass', 3800, v * 0.5, 1.3),
+    CH: (o, t, v) => hiss(o, t, 'bandpass', 3000, v * 0.6, 1.0),
+    SP: (o, t, v) => hiss(o, t, 'highpass', 7000, v * 0.5, 0.5),
+    RD: (o, t, v) => { hiss(o, t, 'highpass', 8500, v * 0.3, 0.45); tone(o, t, 'sine', 3100, 3100, v * 0.08, 0.4); },
+    RB: (o, t, v) => { tone(o, t, 'sine', 2500, 2500, v * 0.25, 0.6); tone(o, t, 'sine', 3700, 3700, v * 0.12, 0.5); },
   };
-  function klick(t, eins) { tone(t, 'sine', eins ? 2000 : 1500, eins ? 2000 : 1500, 0.35, 0.03); }
+  function klick(out, t, eins) { tone(out, t, 'sine', eins ? 2000 : 1500, eins ? 2000 : 1500, 0.35, 0.03); }
 
-  function spiele(t, e) { // e = [tick, spur, akzent, ghost, vorschlaege]
+  function spiele(out, t, e) { // e = [tick, spur, akzent, ghost, vorschlaege]
     const v = e[2] ? 1.0 : e[3] ? 0.3 : 0.7;
     const k = KLANG[e[1]];
     if (!k) return;
-    for (let g = e[4]; g > 0; g--) k(t - 0.03 * g, 0.25);
-    k(t, v);
+    for (let g = e[4]; g > 0; g--) k(out, t - 0.03 * g, 0.25);
+    k(out, t, v);
   }
 
   function tempoVon(uebung) {
@@ -81,6 +82,8 @@
   function stop() {
     if (timer) clearInterval(timer);
     timer = null;
+    if (bus) bus.disconnect();
+    bus = null;
     if (cur) cur.knopf.classList.remove('laeuft');
     cur = null;
   }
@@ -97,11 +100,14 @@
     const d = JSON.parse(document.getElementById('d-' + key).textContent);
     const uebung = key.split(':')[0];
     const a = audio();
+    bus = a.createGain();
+    bus.connect(a.destination);
+    const out = bus;
     const liste = durchlauf(d);
     let bpm = tempoVon(uebung);
     let tick = 60 / bpm / 24;
     let beginn = a.currentTime + 0.1 + 4 * 24 * tick; // nach 4 Klicks Einzähler
-    for (let i = 0; i < 4; i++) klick(a.currentTime + 0.1 + i * 24 * tick, i === 0);
+    for (let i = 0; i < 4; i++) klick(bus, a.currentTime + 0.1 + i * 24 * tick, i === 0);
     let i = 0;
     cur = { knopf };
     knopf.classList.add('laeuft');
@@ -117,7 +123,7 @@
         const [z, art, x] = liste[i];
         const t = beginn + z * tick;
         if (t > bis) return;
-        if (art === 'k') klick(t, x); else spiele(t, x);
+        if (art === 'k') klick(out, t, x); else spiele(out, t, x);
         i++;
       }
     }

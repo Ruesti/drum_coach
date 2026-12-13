@@ -25,3 +25,27 @@ class Inhalt(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class Hinweise(unittest.TestCase):
+    def _u(self, id_):
+        return next(u for u in ALLE if u.id == id_)
+
+    def test_takt4_ausnahmen_genannt(self):
+        for id_ in ('koord.1.offbeat_kick', 'koord.1.viertel_achtel'):
+            self.assertIn('Takt 4', self._u(id_).hinweis, id_)
+
+    def test_offene_hihat_nennt_2u(self):
+        self.assertIn('2+', self._u('groove.1.offene_hihat').hinweis)
+
+    def test_stand_tom_mit_rechts(self):
+        from sheetlang import parse_kit_line
+        for id_ in ('wege.1.viertel_runde', 'fill.1.toms'):
+            for z in self._u(id_).zeilen:
+                f1 = next(t for t in parse_kit_line(z).tracks if t.key == 'F1')
+                tick, links = 0, []
+                for n in f1.notes:
+                    if n.hand == 'L' and not (id_ == 'wege.1.viertel_runde' and tick >= 3 * 96):
+                        links.append(tick)  # Takt 4 der Runde: Achtel-Paare, beide Hände auf F1
+                    tick += n.ticks()
+                self.assertFalse(links, id_)

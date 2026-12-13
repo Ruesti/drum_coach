@@ -71,3 +71,14 @@ class Seite(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class PlayerBus(unittest.TestCase):
+    def test_jede_wiedergabe_hat_eigenen_bus(self):
+        start = PLAYER_JS.split('function start(')[1].split('function schedule')[0]
+        self.assertIn('bus = ', start)
+        self.assertIn('klick(bus,', start)
+
+    def test_stop_schaltet_bus_stumm(self):
+        stop = PLAYER_JS.split('function stop(')[1].split('\n  }')[0]
+        self.assertIn('disconnect', stop)
