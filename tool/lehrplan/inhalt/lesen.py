@@ -21,7 +21,7 @@ UEBUNGEN = [
 ]
 
 # ── Stufe 2 und 3 ────────────────────────────────────────────────────────────
-from ._bau import BD13, HH8, SN24, kick16  # noqa: E402
+from ._bau import HH16, SN24, kick16  # noqa: E402
 
 UEBUNGEN += [
     Uebung('lesen.2.sechzehntel', 'lesen', 2, 'Sixteenth rhythms',
@@ -49,7 +49,7 @@ UEBUNGEN += [
            (zeile(SN=['R8 L4 R8 L8 R4 L8', '-8 R4 L4 R4 L8', 'R8 L4 R8 -8 L4 R8', 'R4. L4. R4'],
                   BD=BD_VIERTEL),), 55, 85, pruefung=True),
     Uebung('lesen.3.beat_je_takt', 'lesen', 3, 'A new beat every bar',
-           'Jeder Takt hat eine andere 16tel-Kick-Figur — vorher die Kick-Stimme lesen, dann spielen.',
-           (zeile(HH=HH8, SN=SN24, BD=[kick16(0, 3, 8), kick16(0, 6, 10), kick16(2, 8, 11),
+           '16tel-Hi-Hat, und jeder Takt hat eine andere Kick-Figur — vorher die Kick-Stimme lesen, dann spielen.',
+           (zeile(HH=HH16, SN=SN24, BD=[kick16(0, 3, 8), kick16(0, 6, 10), kick16(2, 8, 11),
                                        kick16(0, 7, 8, 14)]),), 55, 85),
 ]

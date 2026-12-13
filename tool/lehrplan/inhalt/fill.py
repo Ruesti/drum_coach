@@ -42,7 +42,7 @@ UEBUNGEN += [
            'Ein Takt 16tel, jede Zählzeit eine Trommel: Snare, Tom 1, Tom 2, Stand-Tom — dann Crash.',
            (mit_fill2(FILL_16_RUNDE),), 60, 90, pruefung=True),
     Uebung('fill.3.snare_toms16', 'fill', 3, 'Snare-tom sixteenth fill',
-           '16tel über 3 und 4: zwei auf der Snare, zwei auf Tom 1, zwei auf der Stand-Tom.',
+           '16tel über 3 und 4: vier auf der Snare (die 3), zwei auf Tom 1, zwei auf der Stand-Tom.',
            (mit_fill2(FILL_16_SN_TOMS),), 60, 90),
     Uebung('fill.3.hand_fuss', 'fill', 3, 'Hand-foot fill',
            'Zwei 16tel mit den Händen, dann ein Kick — die Füße werden Teil des Fills.',

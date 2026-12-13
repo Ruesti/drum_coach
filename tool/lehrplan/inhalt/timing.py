@@ -33,7 +33,7 @@ WECHSEL = ['R8 L8 R8 L8 3(R8 L8 R8) 3(L8 R8 L8)',
 UEBUNGEN += [
     Uebung('timing.2.eins16', 'timing', 2, 'Sixteenths with click on one',
            '16tel-Hi-Hat, der Klick kommt nur auf die 1 — die 16tel dürfen nicht schneller werden.',
-           (zeile(HH=HH16, SN=SN24, BD=BD13),), 60, 90, klick=Klick('eins'), pruefung=True),
+           (zeile(HH=HH16, SN=SN24, BD=BD13),), 55, 85, klick=Klick('eins'), pruefung=True),
     Uebung('timing.2.ghost_zwei_vier', 'timing', 2, 'Ghost groove, click on 2 and 4',
            'Klick nur mit der Snare auf 2 und 4, die Ghost Notes auf 2+ und 4+ sitzen genau dazwischen.',
            (zeile(HH=HH8, SN=SN_GHOST_UND, BD=BD13),), 65, 95, klick=Klick('zwei_vier')),

@@ -54,6 +54,6 @@ UEBUNGEN += [
            (zeile(SN=['R4d L4d R4d L4d', 'R4d -4 L4d -4'] * 2, BD=BD_VIERTEL),), 50, 80),
     Uebung('dynamik.3.hh16_groove', 'dynamik', 3, 'Sixteenth hi-hat with ghosts',
            '16tel-Hi-Hat mit Akzent auf den Zählzeiten und Ghost Notes auf 2+ und 4+ — drei Lautstärken auf einmal.',
-           (zeile(HH=raster16('R', set(range(16)) - {4, 12}, akzent={0, 8}),
+           (zeile(HH=raster16('R', set(range(16)), akzent={0, 4, 8, 12}),
                   SN='-4 L16> -16 L8g -4 L16> -16 L8g', BD=BD13),), 55, 85),
 ]
