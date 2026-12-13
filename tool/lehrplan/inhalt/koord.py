@@ -12,7 +12,7 @@ UEBUNGEN = [
            (zeile(HH=HH8, SN=SN24, BD=[kick_auf(i) for i in range(4)]),
             zeile(HH=HH8, SN=SN24, BD=[kick_auf(i) for i in range(4, 8)])), 60, 85),
     Uebung('koord.1.offbeat_kick', 'koord', 1, 'Off-beat kick',
-           'Kick nur zwischen den Hi-Hat-Schlägen auf der Eins — Hand und Fuß wechseln sich ab.',
+           'Kick nur auf den „und“s, nie auf der Zählzeit — die Snare bleibt fest auf 2 und 4.',
            (zeile(HH=HH8, SN=SN24, BD=[BD_UNDS, BD_UNDS, BD_UNDS, BD13]),), 60, 85),
     Uebung('koord.1.viertel_achtel', 'koord', 1, 'Quarter hands, eighth feet',
            'Hi-Hat in Vierteln, Kick in Achteln — der Fuß ist doppelt so schnell wie die Hand.',
