@@ -19,3 +19,24 @@ C1 C2 RD RB CH SP`.
 ```
 cd tool/lehrplan && python3 -m unittest -v
 ```
+
+## Ablauf
+
+```
+cd tool/lehrplan
+python3 pruefen.py                      # Regeln prüfen, Übersicht Bereich × Stufe
+python3 build_seite.py /tmp/stufe1.html # Kurationsseite (bricht bei Prüffehlern ab)
+python3 -m unittest -v                  # alle Tests
+cp /tmp/stufe1.html ~/apk-download/drum-coach-lehrplan-stufe1.html  # NUC: https://nuc…:8443/…
+```
+
+| Datei | Inhalt |
+|---|---|
+| `modell.py` | Bereiche, Stufenziele, `Klick`, `Uebung` (messbar/Gate-Art werden berechnet) |
+| `pruefen.py` | Prüfregeln (Spec §5/§6) + Übersicht |
+| `build_seite.py`, `player.js` | Kurationsseite: abcjs-Noten, WebAudio-Klänge, Tempo, Schleife, Einzähler |
+| `inhalt/_bau.py` | Takt-Bausteine (Hi-Hat, Snare, Kick-Figuren, Fills) |
+| `inhalt/<bereich>.py` | die Übungen je Bereich (`UEBUNGEN`) |
+
+Neue Übung: in `inhalt/<bereich>.py` anhängen, `pruefen.py` laufen lassen, Seite neu bauen.
+Rückmeldungen von Uli kommen als „ID + Zeile + was".
