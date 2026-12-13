@@ -1,0 +1,149 @@
+#!/usr/bin/env python3
+"""Baut die Kurationsseite des Set-Lehrplans: Noten (abcjs) und Ton (player.js) je Zeile.
+
+Aufruf: cd tool/lehrplan && python3 build_seite.py <ausgabe.html>   (bricht bei Prüffehlern ab)
+"""
+from __future__ import annotations
+
+import html
+import json
+import pathlib
+import sys
+
+from ereignisse import ereignisse
+from modell import BEREICHE, STUFEN, Uebung
+from pruefen import pruefe
+from sheetlang import KIT_ABC_HEADER, kit_line_to_abc
+
+PLAYER_JS = (pathlib.Path(__file__).parent / 'player.js').read_text(encoding='utf-8')
+ABCJS = 'https://cdnjs.cloudflare.com/ajax/libs/abcjs/6.4.4/abcjs-basic-min.js'
+
+STYLE = '''
+:root { --ink:#1c1b19; --leise:#6b675f; --papier:#faf8f3; --linie:#e4dfd4; --akzent:#d9531e; --gut:#2f7d4f; }
+* { box-sizing: border-box; }
+body { margin:0; background:var(--papier); color:var(--ink); font:16px/1.5 system-ui, sans-serif; }
+main { max-width: 1000px; margin: 0 auto; padding: 24px 20px 80px; }
+h1 { margin: 0 0 4px; font-size: 28px; } h2 { margin: 40px 0 8px; border-bottom: 2px solid var(--ink); }
+.leise { color: var(--leise); }
+table.raster { border-collapse: collapse; margin: 16px 0; }
+table.raster td, table.raster th { border: 1px solid var(--linie); padding: 4px 10px; text-align: left; }
+ol.ziele li { margin: 2px 0; }
+article { background: #fff; border: 1px solid var(--linie); border-radius: 10px; padding: 14px 16px; margin: 14px 0; }
+article h3 { margin: 0; font-size: 19px; } .id { font: 12px ui-monospace, monospace; color: var(--leise); }
+.marke { display: inline-block; font-size: 12px; padding: 1px 8px; border-radius: 99px; margin-right: 6px;
+  border: 1px solid var(--linie); }
+.marke.pruef { background: var(--ink); color: #fff; border-color: var(--ink); }
+.marke.gemessen { color: var(--gut); border-color: var(--gut); } .marke.selbst { color: var(--akzent); border-color: var(--akzent); }
+.steuer { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 8px 0; }
+.steuer input.tempo { width: 64px; font-size: 16px; }
+button { font-size: 15px; padding: 4px 12px; border-radius: 6px; border: 1px solid var(--ink); background: #fff; cursor: pointer; }
+button.laeuft { background: var(--akzent); color: #fff; border-color: var(--akzent); }
+.zeile { display: grid; grid-template-columns: 36px 1fr auto; gap: 8px; align-items: center;
+  border-top: 1px solid var(--linie); padding-top: 6px; margin-top: 6px; }
+.nr { font: 700 18px ui-monospace, monospace; } .noten { min-width: 0; }
+'''
+
+
+def _json(d: dict) -> str:
+    return json.dumps(d, sort_keys=True, ensure_ascii=False, separators=(',', ':')).replace('</', '<\\/')
+
+
+def _zeilen_daten(u: Uebung) -> list[tuple[str, dict]]:
+    out = []
+    for n, kl in enumerate(u.kitlines, 1):
+        evs = [[e.tick, e.spur, int(e.akzent), int(e.ghost), e.vorschlaege] for e in ereignisse(kl)]
+        out.append((f'{u.id}:{n}', {'takte': kl.bars, 'ereignisse': evs, 'klick': u.klick.schlaege(kl.bars),
+                                     'abc': KIT_ABC_HEADER + kit_line_to_abc(kl)}))
+    return out
+
+
+def _karte(u: Uebung) -> str:
+    e = html.escape
+    marken = []
+    if u.pruefung:
+        marken.append('<span class="marke pruef">Prüfübung</span>')
+        marken.append('<span class="marke gemessen">Gate: gemessen</span>' if u.messbar
+                      else '<span class="marke selbst">Gate: Selbsturteil</span>')
+    if not u.messbar:
+        marken.append(f'<span class="marke selbst">noch nicht messbar: {e(", ".join(u.fehlende_spuren))}</span>')
+    extra = f' · klingt wie: <i>{e(u.klingt_wie)}</i>' if u.klingt_wie else ''
+    zeilen = []
+    for key, d in _zeilen_daten(u):
+        n = key.rsplit(':', 1)[1]
+        zeilen.append(
+            f'<div class="zeile" data-zeile="{e(key)}"><span class="nr">{n}</span>'
+            f'<div class="noten" id="n-{e(key)}"></div>'
+            f'<span><button data-play="{e(key)}" title="Zeile {n} abspielen">▶</button> '
+            f'<button data-stop title="Stopp">■</button></span>'
+            f'<script type="application/json" id="d-{e(key)}">{_json(d)}</script></div>')
+    return (f'<article id="{e(u.id)}"><h3>{e(u.titel)}</h3><div class="id">{e(u.id)}'
+            f'{" · app: " + e(u.app_id) if u.app_id else ""}</div>'
+            f'<p>{e(u.hinweis)}</p><p>{"".join(marken)}</p>'
+            f'<p class="leise">Tempo {u.tempo_start} → {u.tempo_ziel} BPM · {e(u.klick.text())}{extra}</p>'
+            f'<div class="steuer">Tempo <input class="tempo" type="number" min="20" max="300" '
+            f'data-uebung="{e(u.id)}" value="{u.tempo_start}"> BPM '
+            f'<button data-setze-tempo="{u.tempo_start}" data-uebung="{e(u.id)}">Start</button>'
+            f'<button data-setze-tempo="{u.tempo_ziel}" data-uebung="{e(u.id)}">Ziel</button>'
+            f'<label><input class="schleife" type="checkbox" data-uebung="{e(u.id)}" checked> Schleife</label></div>'
+            f'{"".join(zeilen)}</article>')
+
+
+def baue_seite(uebungen: list[Uebung]) -> str:
+    e = html.escape
+    kopf = ''.join(f'<th>Stufe {s}</th>' for s in STUFEN)
+    raster, abschnitte = [], []
+    for b, name in BEREICHE.items():
+        us = [u for u in uebungen if u.bereich == b]
+        zellen = ''.join(f'<td>{sum(u.stufe == s for u in us) or "–"}</td>' for s in STUFEN)
+        raster.append(f'<tr><th><a href="#b-{b}">{e(name)}</a></th>{zellen}</tr>')
+        if us:
+            karten = ''.join(_karte(u) for u in sorted(us, key=lambda u: u.stufe))
+            abschnitte.append(f'<section id="b-{b}"><h2>{e(name)}</h2>{karten}</section>')
+    ziele = ''.join(f'<li><b>Stufe {s}</b> — {e(t)}</li>' for s, t in STUFEN.items())
+    return f'''<!DOCTYPE html>
+<html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DrumCoach · Set-Lehrplan · Kuration</title><style>{STYLE}</style></head>
+<body><main>
+<p class="leise">drum_coach · Teil 3 Set · Lehrplan zur Kuration</p>
+<h1>Set-Lehrplan</h1>
+<p>Je Übung: Noten ansehen, mit ▶ anhören (erst 4 Klicks Einzähler), am Set mitspielen.
+Rückmeldung bitte als <b>ID + Zeile + was</b>, z. B. „groove.1.rock8 Zeile 2: Kick zu dicht" —
+oder „passt", „raus", „fehlt: …".</p>
+<ol class="ziele">{ziele}</ol>
+<table class="raster"><tr><th>Bereich</th>{kopf}</tr>{"".join(raster)}</table>
+{"".join(abschnitte)}
+</main>
+<script src="{ABCJS}"></script>
+<script>{PLAYER_JS}</script>
+<script>
+const OPTS = {{ responsive: 'resize', staffwidth: 760, paddingtop: 0, paddingbottom: 0 }};
+for (const el of document.querySelectorAll('script[type="application/json"]')) {{
+  const key = el.id.slice(2);
+  ABCJS.renderAbc('n-' + key, JSON.parse(el.textContent).abc, OPTS);
+}}
+</script>
+</body></html>
+'''
+
+
+def main(argv: list[str] | None = None, *, uebungen: list[Uebung] | None = None,
+         stufen_komplett: tuple[int, ...] = (1,)) -> int:
+    argv = sys.argv[1:] if argv is None else argv
+    if len(argv) != 1:
+        print(__doc__.strip())
+        return 2
+    if uebungen is None:
+        from inhalt import ALLE
+        uebungen = ALLE
+    fehler = pruefe(uebungen, stufen_komplett=stufen_komplett)
+    if fehler:
+        print('Seite nicht gebaut, Prüffehler:\n' + '\n'.join(fehler))
+        return 1
+    ziel = pathlib.Path(argv[0])
+    ziel.write_text(baue_seite(uebungen), encoding='utf-8')
+    print(f'{ziel}: {len(uebungen)} Übungen, {ziel.stat().st_size // 1024} KB')
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())

@@ -28,7 +28,7 @@ class Modell(unittest.TestCase):
         self.assertEqual(u.kitlines[0].bars, 4)
 
     def test_crash_macht_selbsturteil(self):
-        u = ue(ROCK8 + '\nC1: R1 | -1 | -1 | -1')
+        u = ue(ROCK8.replace('HH: R8 R8', 'HH: -8 R8', 1) + '\nC1: R8 -8 -4 -2 | -1 | -1 | -1')
         self.assertFalse(u.messbar)
         self.assertEqual(u.fehlende_spuren, ['C1'])
         self.assertEqual(u.gate_art, 'selbsturteil')

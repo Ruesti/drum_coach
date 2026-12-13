@@ -1,0 +1,73 @@
+import json
+import re
+import unittest
+
+from build_seite import PLAYER_JS, baue_seite, main
+from modell import Klick
+from test_modell import ROCK8
+from test_pruefen import ue
+
+CRASH = ROCK8.replace('HH: R8 R8', 'HH: -8 R8', 1) + '\nC1: R8 -8 -4 -2 | -1 | -1 | -1'
+
+
+def fixtures():
+    return [ue('a', pruefung=True, hinweis='Zähl laut mit.', klingt_wie='Back in Black'),
+            ue('b', zeilen=(ROCK8, CRASH), klick=Klick('zwei_vier')),
+            ue('c', zeilen=(CRASH,))]
+
+
+class Seite(unittest.TestCase):
+    def setUp(self):
+        self.html = baue_seite(fixtures())
+
+    def test_jede_uebung_und_zeile_auf_seite(self):
+        for u in fixtures():
+            self.assertIn(f'id="{u.id}"', self.html)
+            for n in range(1, len(u.zeilen) + 1):
+                self.assertIn(f'data-zeile="{u.id}:{n}"', self.html)
+        self.assertIn('Zähl laut mit.', self.html)
+        self.assertIn('Back in Black', self.html)
+
+    def test_json_ereignisse_parsebar(self):
+        blocks = re.findall(r'<script type="application/json" id="d-([^"]+)">(.*?)</script>', self.html, re.S)
+        self.assertEqual(len(blocks), 4)
+        d = json.loads(dict(blocks)['fuss.1.b:2'])
+        self.assertEqual(d['takte'], 4)
+        self.assertEqual(d['klick'][:2], [24, 72])
+        self.assertIn([0, 'C1', 0, 0, 0], d['ereignisse'])
+        self.assertIn('abc', d)
+
+    def test_deterministisch(self):
+        self.assertEqual(self.html, baue_seite(fixtures()))
+
+    def test_selbsturteil_marke(self):
+        karte_c = self.html.split('id="fuss.1.c"')[1].split('<article')[0]
+        self.assertNotIn('Selbsturteil', karte_c)  # keine Prüfübung
+        self.assertIn('noch nicht messbar: C1', karte_c)
+        p = baue_seite([ue('p', zeilen=(CRASH,), pruefung=True)])
+        self.assertIn('Gate: Selbsturteil', p)
+        karte_a = self.html.split('id="fuss.1.a"')[1].split('<article')[0]
+        self.assertIn('Gate: gemessen', karte_a)
+        self.assertIn('Prüfübung', karte_a)
+
+    def test_stufenziele_und_raster(self):
+        self.assertIn('Einstieg', self.html)
+        self.assertIn('href="#b-fuss"', self.html)
+
+    def test_player_js_hat_stop_vor_start(self):
+        body = PLAYER_JS.split('function start(')[1]
+        self.assertLess(body.index('stop()'), body.index('schedule'))
+        self.assertIn(PLAYER_JS, self.html)
+
+    def test_abbruch_bei_fehlern(self):
+        import io
+        import tempfile
+        from contextlib import redirect_stdout
+        kaputt = [ue('a', tempo_start=100, tempo_ziel=80)]
+        with tempfile.TemporaryDirectory() as d, redirect_stdout(io.StringIO()):
+            self.assertEqual(main([f'{d}/x.html'], uebungen=kaputt, stufen_komplett=()), 1)
+            self.assertEqual(main([f'{d}/x.html'], uebungen=fixtures(), stufen_komplett=()), 0)
+
+
+if __name__ == '__main__':
+    unittest.main()
