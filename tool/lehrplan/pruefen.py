@@ -46,7 +46,7 @@ def _pruefe_uebung(u: Uebung) -> list[str]:
     return f
 
 
-def pruefe(uebungen: list[Uebung], *, stufen_komplett: tuple[int, ...] = (1,)) -> list[str]:
+def pruefe(uebungen: list[Uebung], *, stufen_komplett: tuple[int, ...] = tuple(STUFEN)) -> list[str]:
     """Alle Fehler als Text `<id> [Zeile n]: …`; leere Liste = alles in Ordnung."""
     f: list[str] = []
     for id_, n in Counter(u.id for u in uebungen).items():

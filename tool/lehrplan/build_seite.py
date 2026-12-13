@@ -127,7 +127,7 @@ for (const el of document.querySelectorAll('script[type="application/json"]')) {
 
 
 def main(argv: list[str] | None = None, *, uebungen: list[Uebung] | None = None,
-         stufen_komplett: tuple[int, ...] = (1,)) -> int:
+         stufen_komplett: tuple[int, ...] = tuple(STUFEN)) -> int:
     argv = sys.argv[1:] if argv is None else argv
     if len(argv) != 1:
         print(__doc__.strip())

@@ -98,3 +98,9 @@ class Pruefen(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class AlleStufen(unittest.TestCase):
+    def test_stufe2_wird_standardmaessig_geprueft(self):
+        s = [ue(f'u{i}', id=f'fuss.2.u{i}', stufe=2) for i in range(2)]
+        self.assertTrue(any('Stufe 2' in x for x in pruefe(s)))

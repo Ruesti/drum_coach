@@ -6,10 +6,11 @@ from pruefen import pruefe
 
 
 class Inhalt(unittest.TestCase):
-    def test_bereiche_stufe1(self):
+    def test_bereiche_alle_stufen(self):
         for b in BEREICHE:
-            with self.subTest(bereich=b):
-                us = [u for u in ALLE if u.bereich == b and u.stufe == 1]
+          for st in (1, 2, 3):
+            with self.subTest(bereich=b, stufe=st):
+                us = [u for u in ALLE if u.bereich == b and u.stufe == st]
                 self.assertTrue(3 <= len(us) <= 5, f'{b}: {len(us)} Übungen')
                 self.assertEqual(pruefe(us if b != 'groove' else [u for u in ALLE if u.bereich == 'groove']), [])
 
