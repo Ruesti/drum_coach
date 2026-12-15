@@ -36,8 +36,10 @@ class Hinweise(unittest.TestCase):
         for id_ in ('koord.1.offbeat_kick', 'koord.1.viertel_achtel'):
             self.assertIn('Takt 4', self._u(id_).hinweis, id_)
 
-    def test_offene_hihat_nennt_2u(self):
-        self.assertIn('2+', self._u('groove.1.offene_hihat').hinweis)
+    def test_grooves_ab_stufe2_mit_zwischenschlaegen(self):
+        for u in ALLE:
+            if u.bereich == 'groove' and u.stufe >= 2:
+                self.assertGreaterEqual(u.zwischenanteil, 0.25, u.id)
 
     def test_stand_tom_mit_rechts(self):
         from sheetlang import parse_kit_line

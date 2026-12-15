@@ -87,6 +87,12 @@ def _zeilen_daten(u: Uebung) -> list[tuple[str, dict]]:
     return out
 
 
+def _zwischen(u: Uebung) -> str:
+    """„Zwischenschläge n %“: Kick/Snare, die nicht mit einem Becken zusammenfallen (nur mit Becken-Puls)."""
+    z = u.zwischenanteil
+    return '' if z is None else f' · Zwischenschläge {round(100 * z)} %'
+
+
 def _karte(u: Uebung) -> str:
     e = html.escape
     marken = []
@@ -112,7 +118,7 @@ def _karte(u: Uebung) -> str:
     return (f'<article id="{e(u.id)}"><h3>{e(u.titel)}</h3><div class="id">{e(u.id)}'
             f'{" · app: " + e(u.app_id) if u.app_id else ""}</div>'
             f'<p>{e(u.hinweis)}</p><p>{"".join(marken)}</p>'
-            f'<p class="leise">Tempo {u.tempo_start} → {u.tempo_ziel} BPM · {e(u.klick.text())}{extra}</p>'
+            f'<p class="leise">Tempo {u.tempo_start} → {u.tempo_ziel} BPM · {e(u.klick.text())}{_zwischen(u)}{extra}</p>'
             f'<div class="steuer">Tempo <input class="tempo" type="number" min="20" max="300" '
             f'data-uebung="{e(u.id)}" value="{u.tempo_start}"> BPM '
             f'<button data-setze-tempo="{u.tempo_start}" data-uebung="{e(u.id)}">Start</button>'

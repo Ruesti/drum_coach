@@ -59,3 +59,21 @@ class Modell(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class Zwischenschlaege(unittest.TestCase):
+    def _u(self, zeile):
+        from modell import Uebung
+        return Uebung('groove.2.x', 'groove', 2, 'T', 'H.', (zeile,), 70, 90)
+
+    def test_rock_beat_hat_keine(self):
+        self.assertEqual(self._u(ROCK8).zwischenanteil, 0.0)
+
+    def test_offbeat_hihat_alles_dazwischen(self):
+        z = 'HH: -8 R8 -8 R8 -8 R8 -8 R8 | -8 R8 -8 R8 -8 R8 -8 R8 | -8 R8 -8 R8 -8 R8 -8 R8 | -8 R8 -8 R8 -8 R8 -8 R8\n' \
+            'SN: -4 L4 -4 L4 | -4 L4 -4 L4 | -4 L4 -4 L4 | -4 L4 -4 L4\nBD: K4 -4 K4 -4 | K4 -4 K4 -4 | K4 -4 K4 -4 | K4 -4 K4 -4'
+        self.assertEqual(self._u(z).zwischenanteil, 1.0)
+
+    def test_ohne_becken_kein_wert(self):
+        z = 'SN: R4 L4 R4 L4 | R4 L4 R4 L4 | R4 L4 R4 L4 | R4 L4 R4 L4\nBD: K4 K4 K4 K4 | K4 K4 K4 K4 | K4 K4 K4 K4 | K4 K4 K4 K4'
+        self.assertIsNone(self._u(z).zwischenanteil)

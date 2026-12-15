@@ -117,3 +117,8 @@ class Klaenge(unittest.TestCase):
         self.assertIn('decodeAudioData', PLAYER_JS)
         self.assertIn('PROBEN', PLAYER_JS)
         self.assertIn('KLANG[', PLAYER_JS)  # Synth bleibt für Stimmen ohne Sample
+
+
+class ZwischenAnzeige(unittest.TestCase):
+    def test_karte_zeigt_zwischenschlaege(self):
+        self.assertIn('Zwischenschläge 0 %', baue_seite(fixtures()))

@@ -25,6 +25,7 @@ STUFEN: dict[int, str] = {
        'Fills über die Toms.',
 }
 
+PULS_SPUREN = frozenset({'HH', 'HO', 'RD', 'RB', 'HP'})  # Becken, die den Puls halten
 MESSBARE_SPUREN = frozenset({'HH', 'HO', 'SN', 'BD'})
 TAKT = 4 * TPQ
 
@@ -97,6 +98,23 @@ class Uebung:
     @property
     def messbar(self) -> bool:
         return not self.fehlende_spuren
+
+    @property
+    def zwischenanteil(self) -> float | None:
+        """Anteil der Kick-/Snare-Schläge, die zwischen den Becken-Schlägen (Hi-Hat, Ride, Hi-Hat-Fuß)
+        liegen; None, wenn kein Becken den Puls hält. 0 = alles fällt mit dem Becken zusammen."""
+        from ereignisse import ereignisse
+        n = z = 0
+        hat_becken = False
+        for kl in self.kitlines:
+            ev = ereignisse(kl)
+            becken = {e.tick for e in ev if e.spur in PULS_SPUREN}
+            hat_becken = hat_becken or bool(becken)
+            for e in ev:
+                if e.spur in ('BD', 'SN'):
+                    n += 1
+                    z += e.tick not in becken
+        return z / n if hat_becken and n else None
 
     @property
     def gate_art(self) -> str:

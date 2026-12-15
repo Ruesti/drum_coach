@@ -13,6 +13,7 @@ from modell import BEREICHE, STUFEN, Uebung
 from sheetlang import check_hands, parse_kit_line
 
 _ID = re.compile(r'^([a-z]+)\.(\d)\.([a-z0-9_]+)$')
+MIN_ZWISCHEN = 0.25
 PFLICHT_GROOVE = {'groove.1.einstieg': 'entry', 'groove.1.rock8': 'rock8'}
 BPM_MIN, BPM_MAX = 40, 240
 
@@ -67,6 +68,16 @@ def pruefe(uebungen: list[Uebung], *, stufen_komplett: tuple[int, ...] = tuple(S
             p = sum(u.pruefung for u in us)
             if p != 1:
                 f.append(f'{name} Stufe {s}: {p} Prüfübungen, verlangt ist genau eine')
+    # Grooves: Kick/Snare sollen nicht nur mit dem Becken zusammenfallen (Uli, 15.12.)
+    for u in uebungen:
+        if u.bereich == 'groove' and u.stufe >= 2:
+            z = u.zwischenanteil
+            if z is None or z < MIN_ZWISCHEN:
+                f.append(f'{u.id}: Zwischenschläge {0 if z is None else round(100 * z)} %, '
+                         f'verlangt sind ab Stufe 2 mindestens {round(100 * MIN_ZWISCHEN)} %')
+    g1 = [u for u in uebungen if u.bereich == 'groove' and u.stufe == 1]
+    if 1 in stufen_komplett and g1 and sum((u.zwischenanteil or 0) > 0 for u in g1) < 2:
+        f.append('Grooves Stufe 1: weniger als 2 Grooves mit Zwischenschlägen')
     if any(u.bereich == 'groove' for u in uebungen):
         ids = {u.id: u.app_id for u in uebungen}
         for id_, app in PFLICHT_GROOVE.items():
