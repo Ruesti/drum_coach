@@ -96,3 +96,24 @@ class Fortschritt(unittest.TestCase):
         html = baue_seite(fixtures())
         self.assertIn('class="fortschritt" id="f-fuss.1.a:1"', html)
         self.assertIn('id="z-fuss.1.a:1"', html)
+
+
+class Klaenge(unittest.TestCase):
+    def test_seite_bettet_alle_samples_ein(self):
+        html = baue_seite(fixtures())
+        m = re.search(r'<script type="application/json" id="klaenge">(.*?)</script>', html, re.S)
+        self.assertIsNotNone(m)
+        daten = json.loads(m.group(1))
+        for stimme in ('BD', 'SN', 'HH', 'HO', 'T1', 'T2', 'F1', 'C1', 'C2', 'RD', 'RB', 'CH'):
+            self.assertEqual(len(daten[stimme]), 3, stimme)
+            self.assertTrue(all(len(s) > 1000 for s in daten[stimme]), stimme)
+
+    def test_namensnennung_auf_seite(self):
+        html = baue_seite(fixtures())
+        self.assertIn('MuldjordKit', html)
+        self.assertIn('CC BY 4.0', html)
+
+    def test_player_dekodiert_samples_mit_synth_als_ersatz(self):
+        self.assertIn('decodeAudioData', PLAYER_JS)
+        self.assertIn('PROBEN', PLAYER_JS)
+        self.assertIn('KLANG[', PLAYER_JS)  # Synth bleibt für Stimmen ohne Sample

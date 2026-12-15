@@ -1,9 +1,11 @@
-// Player der Lehrplan-Kurationsseite: synthetische Schlagzeugklänge + Klick über WebAudio.
+// Player der Lehrplan-Kurationsseite: Schlagzeug-Samples (Synth als Ersatz) + Klick über WebAudio.
 // Eine Wiedergabe zur Zeit; ■ und jeder neue ▶ stoppen zuerst. Tempo gilt ab dem nächsten Durchlauf.
 (function () {
   'use strict';
   const TAKT = 96; // Ticks je 4/4-Takt (24 je Viertel)
-  let ctx = null, noise = null, timer = null, cur = null, bus = null;
+  let ctx = null, noise = null, timer = null, cur = null, bus = null, limiter = null, startNr = 0;
+  const PROBEN = {}; // stimme -> [leise, mittel, laut] AudioBuffer (aus <script id="klaenge">)
+  let probenLaden = null, offeneHH = null;
 
   function audio() {
     if (!ctx) {
@@ -11,6 +13,10 @@
       noise = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
       const d = noise.getChannelData(0);
       for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+      limiter = ctx.createDynamicsCompressor(); // viele gleichzeitige Samples dürfen nicht übersteuern
+      limiter.threshold.value = -6; limiter.knee.value = 3; limiter.ratio.value = 12;
+      limiter.attack.value = 0.002; limiter.release.value = 0.12;
+      limiter.connect(ctx.destination);
     }
     if (ctx.state === 'suspended') ctx.resume();
     return ctx;
@@ -59,14 +65,49 @@
     RD: (o, t, v) => { hiss(o, t, 'highpass', 8500, v * 0.3, 0.45); tone(o, t, 'sine', 3100, 3100, v * 0.08, 0.4); },
     RB: (o, t, v) => { tone(o, t, 'sine', 2500, 2500, v * 0.25, 0.6); tone(o, t, 'sine', 3700, 3700, v * 0.12, 0.5); },
   };
+  // ── Samples: einmal dekodieren; fehlt eins, spielt der Synth (KLANG) ──
+  function ladeProben() {
+    if (probenLaden) return probenLaden;
+    const el = document.getElementById('klaenge');
+    if (!el) return (probenLaden = Promise.resolve());
+    const jobs = [];
+    for (const [st, liste] of Object.entries(JSON.parse(el.textContent))) {
+      PROBEN[st] = [null, null, null];
+      liste.forEach((b64, i) => {
+        if (!b64) return;
+        const bytes = Uint8Array.from(atob(b64), c => c.charCodeAt(0));
+        jobs.push(ctx.decodeAudioData(bytes.buffer).then(b => { PROBEN[st][i] = b; }, () => {}));
+      });
+    }
+    return (probenLaden = Promise.all(jobs));
+  }
+  const ERSATZ = { F2: ['F1', 0.85] }; // zweite Stand-Tom = tiefer gestimmte erste
+  function probe(out, t, sp, stufe, gain) {
+    const [q, rate] = ERSATZ[sp] || [sp, 1];
+    const l = PROBEN[q];
+    const buf = l && (l[stufe] || l[1] || l[2] || l[0]);
+    if (!buf) return false;
+    const src = ctx.createBufferSource(), g = ctx.createGain();
+    src.buffer = buf; src.playbackRate.value = rate; g.gain.value = gain;
+    src.connect(g); g.connect(out); src.start(t);
+    if (sp === 'HH' || sp === 'HP') { // Hi-Hat schließt: offener Klang bricht ab
+      if (offeneHH) offeneHH.gain.setTargetAtTime(0, t, 0.015);
+      offeneHH = null;
+    } else if (sp === 'HO') offeneHH = g;
+    return true;
+  }
+  function stimme(out, t, sp, stufe, gain) {
+    if (probe(out, t, sp, stufe, gain)) return;
+    const k = KLANG[sp];
+    if (k) k(out, t, [0.3, 0.7, 1.0][stufe] * gain);
+  }
+
   function klick(out, t, eins) { tone(out, t, 'sine', eins ? 2000 : 1500, eins ? 2000 : 1500, 0.35, 0.03); }
 
   function spiele(out, t, e) { // e = [tick, spur, akzent, ghost, vorschlaege]
-    const v = e[2] ? 1.0 : e[3] ? 0.3 : 0.7;
-    const k = KLANG[e[1]];
-    if (!k) return;
-    for (let g = e[4]; g > 0; g--) k(out, t - 0.03 * g, 0.25);
-    k(out, t, v);
+    const stufe = e[2] ? 2 : e[3] ? 0 : 1;
+    for (let g = e[4]; g > 0; g--) stimme(out, t - 0.03 * g, e[1], 0, 0.6); // Vorschläge leise
+    stimme(out, t, e[1], stufe, 1.0);
   }
 
   function tempoVon(uebung) {
@@ -80,6 +121,8 @@
   }
 
   function stop() {
+    startNr++;
+    offeneHH = null;
     if (timer) clearInterval(timer);
     timer = null;
     if (bus) bus.disconnect();
@@ -101,13 +144,17 @@
     return l.sort((a, b) => a[0] - b[0]);
   }
 
-  function start(key, knopf) {
+  async function start(key, knopf) {
     stop();
+    const mein = startNr;
     const d = JSON.parse(document.getElementById('d-' + key).textContent);
     const uebung = key.split(':')[0];
     const a = audio();
+    await ladeProben(); // nur beim ersten Mal spürbar
+    if (mein !== startNr) return; // inzwischen gestoppt oder neu gestartet
     bus = a.createGain();
-    bus.connect(a.destination);
+    bus.gain.value = 1.6;
+    bus.connect(limiter);
     const out = bus;
     const liste = durchlauf(d);
     let bpm = tempoVon(uebung);
@@ -193,5 +240,6 @@
     const s = ev.target.closest('[data-setze-tempo]');
     if (s) document.querySelector(`input.tempo[data-uebung="${s.dataset.uebung}"]`).value = s.dataset.setzeTempo;
   });
-  window.LehrplanPlayer = { start, stop };
+  const geladen = () => Object.values(PROBEN).flat().filter(Boolean).length;
+  window.LehrplanPlayer = { start, stop, geladen };
 })();

@@ -5,6 +5,7 @@ Aufruf: cd tool/lehrplan && python3 build_seite.py <ausgabe.html>   (bricht bei 
 """
 from __future__ import annotations
 
+import base64
 import html
 import json
 import pathlib
@@ -16,6 +17,16 @@ from pruefen import pruefe
 from sheetlang import KIT_ABC_HEADER, kit_line_to_abc
 
 PLAYER_JS = (pathlib.Path(__file__).parent / 'player.js').read_text(encoding='utf-8')
+KLANG_ORDNER = pathlib.Path(__file__).parent / 'klaenge'
+
+
+def _klaenge_json() -> str:
+    """Alle Samples (klaenge/<stimme>_<stufe>.ogg) als {stimme: [leise, mittel, laut]} in Base64."""
+    d: dict[str, list[str]] = {}
+    for f in sorted(KLANG_ORDNER.glob('*_[0-2].ogg')):
+        stimme, stufe = f.stem.rsplit('_', 1)
+        d.setdefault(stimme, [''] * 3)[int(stufe)] = base64.b64encode(f.read_bytes()).decode('ascii')
+    return json.dumps(d, separators=(',', ':'))
 ABCJS = 'https://cdnjs.cloudflare.com/ajax/libs/abcjs/6.4.4/abcjs-basic-min.js'
 
 STYLE = '''
@@ -48,6 +59,7 @@ button.laeuft { background: var(--akzent); color: #fff; border-color: var(--akze
 .fortschritt.an { display: block; }
 .fortschritt i { position: absolute; left: 0; top: 0; bottom: 0; background: var(--akzent); }
 .fortschritt b { position: absolute; top: 0; bottom: 0; width: 1px; background: #fff; }
+.klein { font-size: 13px; margin-top: 40px; }
 .einzaehler { grid-column: 3; font: 700 15px ui-monospace, monospace; color: var(--akzent); text-align: center; }
 '''
 
@@ -133,7 +145,11 @@ oder „passt", „raus", „fehlt: …".</p>
 <ol class="ziele">{ziele}</ol>
 <table class="raster"><tr><th>Bereich</th>{kopf}</tr>{"".join(raster)}</table>
 {"".join(abschnitte)}
+<p class="leise klein">Klänge: <a href="https://github.com/sfzinstruments/DrumGizmo.MuldjordKit">MuldjordKit</a>
+von Lars Muldjord (SFZ-Fassung: kinwie), Lizenz <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>;
+ausgewählt, gemischt und gekürzt. Ohne Sample (Hi-Hat-Fuß, Rim, Splash) klingt ein Synthesizer.</p>
 </main>
+<script type="application/json" id="klaenge">{_klaenge_json()}</script>
 <script src="{ABCJS}"></script>
 <script>{PLAYER_JS}</script>
 <script>{_SEITEN_SKRIPT}</script>
