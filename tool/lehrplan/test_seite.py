@@ -82,3 +82,17 @@ class PlayerBus(unittest.TestCase):
     def test_stop_schaltet_bus_stumm(self):
         stop = PLAYER_JS.split('function stop(')[1].split('\n  }')[0]
         self.assertIn('disconnect', stop)
+
+
+class Fortschritt(unittest.TestCase):
+    def test_noten_mit_klassen_fuer_taktstriche(self):
+        from build_seite import _SEITEN_SKRIPT
+        self.assertIn('add_classes: true', _SEITEN_SKRIPT)
+
+    def test_player_zeichnet_cursor_und_balken(self):
+        self.assertIn('requestAnimationFrame', PLAYER_JS)
+        self.assertIn('abcjs-bar', PLAYER_JS)
+        self.assertIn("'f-'", PLAYER_JS)
+        html = baue_seite(fixtures())
+        self.assertIn('class="fortschritt" id="f-fuss.1.a:1"', html)
+        self.assertIn('id="z-fuss.1.a:1"', html)

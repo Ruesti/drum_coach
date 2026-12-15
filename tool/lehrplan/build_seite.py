@@ -40,8 +40,26 @@ button { font-size: 15px; padding: 4px 12px; border-radius: 6px; border: 1px sol
 button.laeuft { background: var(--akzent); color: #fff; border-color: var(--akzent); }
 .zeile { display: grid; grid-template-columns: 36px 1fr auto; gap: 8px; align-items: center;
   border-top: 1px solid var(--linie); padding-top: 6px; margin-top: 6px; }
-.nr { font: 700 18px ui-monospace, monospace; } .noten { min-width: 0; }
+.nr { font: 700 18px ui-monospace, monospace; } .noten { min-width: 0; position: relative; }
+.cursor { position: absolute; top: 0; bottom: 0; width: 3px; margin-left: -1px; background: var(--akzent);
+  opacity: .75; border-radius: 2px; pointer-events: none; }
+.fortschritt { grid-column: 2; height: 6px; background: var(--linie); border-radius: 3px; position: relative;
+  overflow: hidden; display: none; }
+.fortschritt.an { display: block; }
+.fortschritt i { position: absolute; left: 0; top: 0; bottom: 0; background: var(--akzent); }
+.fortschritt b { position: absolute; top: 0; bottom: 0; width: 1px; background: #fff; }
+.einzaehler { grid-column: 3; font: 700 15px ui-monospace, monospace; color: var(--akzent); text-align: center; }
 '''
+
+
+# Zeichnet die Noten; add_classes markiert Taktstriche (abcjs-bar) für den Cursor im Player.
+_SEITEN_SKRIPT = """
+const OPTS = { responsive: 'resize', staffwidth: 760, paddingtop: 0, paddingbottom: 0, add_classes: true };
+for (const el of document.querySelectorAll('script[type="application/json"]')) {
+  const key = el.id.slice(2);
+  ABCJS.renderAbc('n-' + key, JSON.parse(el.textContent).abc, OPTS);
+}
+"""
 
 
 def _json(d: dict) -> str:
@@ -75,6 +93,9 @@ def _karte(u: Uebung) -> str:
             f'<div class="noten" id="n-{e(key)}"></div>'
             f'<span><button data-play="{e(key)}" title="Zeile {n} abspielen">▶</button> '
             f'<button data-stop title="Stopp">■</button></span>'
+            f'<div class="fortschritt" id="f-{e(key)}"><i></i>'
+            + ''.join(f'<b style="left:{100 * t / d["takte"]:.4g}%"></b>' for t in range(1, d['takte']))
+            + f'</div><span class="einzaehler" id="z-{e(key)}"></span>'
             f'<script type="application/json" id="d-{e(key)}">{_json(d)}</script></div>')
     return (f'<article id="{e(u.id)}"><h3>{e(u.titel)}</h3><div class="id">{e(u.id)}'
             f'{" · app: " + e(u.app_id) if u.app_id else ""}</div>'
@@ -115,13 +136,7 @@ oder „passt", „raus", „fehlt: …".</p>
 </main>
 <script src="{ABCJS}"></script>
 <script>{PLAYER_JS}</script>
-<script>
-const OPTS = {{ responsive: 'resize', staffwidth: 760, paddingtop: 0, paddingbottom: 0 }};
-for (const el of document.querySelectorAll('script[type="application/json"]')) {{
-  const key = el.id.slice(2);
-  ABCJS.renderAbc('n-' + key, JSON.parse(el.textContent).abc, OPTS);
-}}
-</script>
+<script>{_SEITEN_SKRIPT}</script>
 </body></html>
 '''
 

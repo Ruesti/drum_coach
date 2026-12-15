@@ -84,7 +84,13 @@
     timer = null;
     if (bus) bus.disconnect();
     bus = null;
-    if (cur) cur.knopf.classList.remove('laeuft');
+    if (cur) {
+      cur.knopf.classList.remove('laeuft');
+      if (cur.cursor) cur.cursor.remove();
+      const f = document.getElementById('f-' + cur.key), z = document.getElementById('z-' + cur.key);
+      if (f) f.classList.remove('an');
+      if (z) z.textContent = '';
+    }
     cur = null;
   }
 
@@ -109,16 +115,19 @@
     let beginn = a.currentTime + 0.1 + 4 * 24 * tick; // nach 4 Klicks Einzähler
     for (let i = 0; i < 4; i++) klick(bus, a.currentTime + 0.1 + i * 24 * tick, i === 0);
     let i = 0;
-    cur = { knopf };
+    cur = { knopf, key, takte: d.takte, beginn, tick, vorher: null };
     knopf.classList.add('laeuft');
+    starteAnzeige(cur);
     function schedule() {
       const bis = a.currentTime + 0.1;
       while (true) {
         if (i >= liste.length) {
           const ende = beginn + d.takte * TAKT * tick;
           if (!schleife(uebung)) { if (a.currentTime > ende) stop(); return; }
+          cur.vorher = { beginn, tick };
           beginn = ende; i = 0;
           bpm = tempoVon(uebung); tick = 60 / bpm / 24;
+          cur.beginn = beginn; cur.tick = tick;
         }
         const [z, art, x] = liste[i];
         const t = beginn + z * tick;
@@ -129,6 +138,52 @@
     }
     schedule();
     timer = setInterval(schedule, 25);
+  }
+
+  // ── Fortschritt: Cursor über den Noten + Balken darunter + Einzähler ──
+  // x-Positionen der Taktstriche (abcjs-bar) relativ zum Notenkasten; Cursor läuft je Takt linear.
+  function taktstriche(box) {
+    const r0 = box.getBoundingClientRect();
+    const xs = [...box.querySelectorAll('.abcjs-bar')].map(el => {
+      const r = el.getBoundingClientRect(); return r.left + r.width / 2 - r0.left;
+    }).sort((a, b) => a - b);
+    const out = [];
+    for (const x of xs) if (!out.length || x - out[out.length - 1] > 4) out.push(x);
+    return out;
+  }
+  function cursorX(box, takte, p) {
+    let s = taktstriche(box);
+    if (s.length === takte) { // Anfangsstrich fehlt: Beginn = erste Note
+      const r0 = box.getBoundingClientRect();
+      const n = [...box.querySelectorAll('.abcjs-note')].map(el => el.getBoundingClientRect().left - r0.left);
+      s = [n.length ? Math.min(...n) - 6 : 0, ...s];
+    }
+    if (s.length !== takte + 1) { const w = box.clientWidth; return w * (0.1 + 0.88 * p); }
+    const pos = p * takte, t = Math.min(takte - 1, Math.floor(pos));
+    return s[t] + (s[t + 1] - s[t]) * (pos - t);
+  }
+  function starteAnzeige(c) {
+    const box = document.getElementById('n-' + c.key);
+    const f = document.getElementById('f-' + c.key), z = document.getElementById('z-' + c.key);
+    if (f) f.classList.add('an');
+    if (box) { c.cursor = document.createElement('div'); c.cursor.className = 'cursor'; box.appendChild(c.cursor); }
+    function bild() {
+      if (cur !== c) return;
+      const jetzt = ctx.currentTime - (ctx.outputLatency || ctx.baseLatency || 0);
+      let lauf = c;
+      if (jetzt < c.beginn && c.vorher) lauf = c.vorher; // der neue Durchlauf ist schon geplant, klingt aber noch nicht
+      const dauer = c.takte * TAKT * lauf.tick;
+      let p = (jetzt - lauf.beginn) / dauer;
+      if (p < 0) { // Einzähler
+        if (z) z.textContent = Math.min(4, Math.ceil(-p * dauer / (24 * lauf.tick)));
+        p = 0;
+      } else if (z) z.textContent = '';
+      p = Math.min(p, 0.9999);
+      if (f) f.firstChild.style.width = (p * 100) + '%';
+      if (c.cursor && box) c.cursor.style.left = cursorX(box, c.takte, p) + 'px';
+      requestAnimationFrame(bild);
+    }
+    requestAnimationFrame(bild);
   }
 
   document.addEventListener('click', ev => {
