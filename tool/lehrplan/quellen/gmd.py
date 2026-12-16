@@ -268,10 +268,16 @@ class Kandidat:
     drummer: str
     zeile: str
     fehler: float
+    id: str = ''  # info.csv-id, z. B. drummer1/session1/107
 
 
 def schwierigkeit(k: Kandidat) -> int:
-    """Grob 2 oder 3: schnelle Hände, Triolen, Toms und Kicks zwischen den Schlägen heben an."""
+    """Grob 2 oder 3 (aus schwierigkeit_punkte)."""
+    return 3 if schwierigkeit_punkte(k) >= 2 else 2
+
+
+def schwierigkeit_punkte(k: Kandidat) -> int:
+    """0–5 Punkte: dichte Hände (≥ 4 je Viertel), Triolen, ≥ 2 Toms, ≥ 4 Kicks zwischen den Achteln, Tempo ≥ 110."""
     from sheetlang import parse_kit_line
     from ereignisse import ereignisse
     ev = ereignisse(parse_kit_line(k.zeile, repeat=True))
@@ -283,10 +289,15 @@ def schwierigkeit(k: Kandidat) -> int:
     punkte += len({e.spur for e in ev} & {'T1', 'T2', 'F1', 'F2'}) >= 2
     punkte += sum(1 for e in ev if e.spur == 'BD' and e.tick % 12) >= 4
     punkte += k.bpm >= 110
-    return 3 if punkte >= 2 else 2
+    return punkte
 
 
 def kandidaten(ordner: pathlib.Path, max_je_art: int = 60) -> list[Kandidat]:
+    return auswahl(alle(ordner, nur_mit_zwischen=True), max_je_art)
+
+
+def alle(ordner: pathlib.Path, nur_mit_zwischen: bool = False) -> list[Kandidat]:
+    """Jede 4/4-Aufnahme, die sich sauber runden lässt (Reihenfolge wie info.csv)."""
     from sheetlang import check_hands, parse_kit_line
     rows = [r for r in csv.DictReader(open(ordner / 'info.csv')) if r['time_signature'] == '4-4']
     out: list[Kandidat] = []
@@ -315,12 +326,17 @@ def kandidaten(ordner: pathlib.Path, max_je_art: int = 60) -> list[Kandidat]:
         except ValueError:
             continue
         k = Kandidat(r['beat_type'], r['style'], int(r['bpm']), r['midi_filename'], r['drummer'], z, f)
-        if k.art == 'beat':
+        if k.art == 'beat' and nur_mit_zwischen:
             from modell import Uebung
             zw = Uebung('groove.2.x', 'groove', 2, 'T', 'H.', (z,), 60, 80).zwischenanteil
             if zw is None or zw < 0.25:
                 continue
+        k.id = r['id']
         out.append(k)
+    return out
+
+
+def auswahl(out: list[Kandidat], max_je_art: int) -> list[Kandidat]:
     # je Art die abwechslungsreichsten unter den sauber gerundeten, Stile gemischt
     def abwechslung(k: Kandidat) -> float:
         from sheetlang import parse_kit_line

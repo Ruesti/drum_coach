@@ -12,3 +12,8 @@ Grooves als typischste 8-Takt-Phrase, Fills als 3 Takte Groove + Fill-Takt mit L
 
 Die Kandidatenseite ist zum Auswählen da; ausgewählte Übungen kommen von Hand nach `inhalt/`
 (mit Quellenangabe im Hinweis).
+
+Übersicht über den ganzen Datensatz (Tabelle mit Filtern nach Art, Richtung, Tempo,
+Schwierigkeit, Zwischenschlägen; Noten + Ton auf Klick):
+
+    python3 -m quellen.uebersicht /tmp/gmd/groove /tmp/drum-coach-gmd.html
