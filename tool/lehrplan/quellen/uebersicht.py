@@ -143,7 +143,7 @@ filtern();
 
 def main(argv: list[str]) -> int:
     ks = gmd.alle(pathlib.Path(argv[0]))
-    ks.sort(key=lambda k: (k.art, k.stil, k.bpm))
+    ks.sort(key=lambda k: (k.art, gmd.schwierigkeit_punkte(k), k.fehler))  # einfachste und sauberste zuerst
     pathlib.Path(argv[1]).write_text(baue(ks), encoding='utf-8')
     print(f'{argv[1]}: {sum(k.art == "beat" for k in ks)} Grooves, {sum(k.art == "fill" for k in ks)} Fills, '
           f'{pathlib.Path(argv[1]).stat().st_size // 1024} KB')

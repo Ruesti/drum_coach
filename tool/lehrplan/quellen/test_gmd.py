@@ -64,3 +64,19 @@ class Zeilen(unittest.TestCase):
         s = [Schlag(t, 'SN', 100, 'L') for t in (24, 72)] + [Schlag(36, 'SN', 30, 'L')]
         z = gmd.zeile(s, 0, 4)
         self.assertIn('L8 L8g', z)
+
+
+class Sauberkeit(unittest.TestCase):
+    def test_kein_rasterspringen(self):
+        # gerade 16tel, eine Note leicht triolisch verrutscht: bleibt im 16tel-Raster
+        n = [(b / 4, 'HH', 80) for b in range(16)] + [(1.30, 'SN', 80)]
+        s, _ = gmd.quantisiere(n)
+        self.assertTrue(all(x.tick % 6 == 0 for x in s))
+
+    def test_zu_viele_ausreisser(self):
+        n = [(b / 4 + (0.12 if b % 3 == 0 else 0), 'SN', 80) for b in range(30)]
+        self.assertEqual(gmd.quantisiere(n)[1], float('inf'))
+
+    def test_leise_kick_wird_ghost(self):
+        s = [Schlag(t, 'BD', 100, 'K') for t in (0, 48)] + [Schlag(42, 'BD', 40, 'K')]
+        self.assertIn('K16g', gmd.zeile(s, 0, 4))

@@ -55,37 +55,43 @@ class Schlag:
 def noten(pfad: str | pathlib.Path) -> list[tuple[float, str, int]]:
     """(Zeit in Vierteln, Spur, Velocity) aller bekannten Noten."""
     tpq, _tempo, n = smf.lies(str(pfad))
-    out = []
-    for t, no, v in n:
-        sp = GM.get(no)
-        if sp is None or (sp == 'HH' and v < LEISE_HH):
-            continue
-        out.append((t / tpq, sp, v))
-    return out
+    roh = [(t / tpq, GM[no], v) for t, no, v in n if no in GM]
+    mitte = {}
+    for sp in {sp for _, sp, _ in roh}:
+        vs = sorted(v for _, s2, v in roh if s2 == sp)
+        mitte[sp] = vs[len(vs) // 2]
+    # kaum hörbare Schläge (Übersprechen, Antippen) weglassen: unter 22 oder unter 35 % des Üblichen
+    return [(t, sp, v) for t, sp, v in roh
+            if v >= max(LEISE_HH if sp in ('HH', 'HO') else 22, 0.35 * mitte[sp])]
 
 
 def _naechste(x: float, schritt: float) -> float:
     return round(x / schritt) * schritt
 
 
+AUSREISSER = 0.09  # Viertel; mehr als AUSREISSER_ANTEIL solcher Noten → nicht sauber rundbar
+AUSREISSER_ANTEIL = 0.06
+
+
 def quantisiere(noten_: list[tuple[float, str, int]], versatz: float = 0.0) -> tuple[list[Schlag], float]:
-    """Je Viertel 16tel- oder Triolenraster wählen; liefert Schläge und mittlere Abweichung (Viertel)."""
-    je_viertel: dict[int, list[tuple[float, str, int]]] = {}
-    for t, sp, v in noten_:
-        x = t - versatz
-        je_viertel.setdefault(int(_naechste(x, 0.25) // 1), []).append((x, sp, v))
+    """Ein Raster für die ganze Aufnahme (gerade 16tel oder Achtel-Triolen, was besser passt — kein
+    Springen je Viertel); liefert Schläge und mittlere Abweichung in Vierteln (unendlich, wenn zu viele
+    Noten weit daneben liegen)."""
+    xs = [(t - versatz, sp, v) for t, sp, v in noten_]
+    e16 = [abs(x - _naechste(x, 0.25)) for x, _, _ in xs]
+    e3 = [abs(x - _naechste(x, 1 / 3)) for x, _, _ in xs]
+    gerade = sum(e16) <= sum(e3) * 1.15  # bei Gleichstand gerade
+    schritt, fehler = (0.25, e16) if gerade else (1 / 3, e3)
     schlaege: dict[tuple[int, str], int] = {}
-    fehler = 0.0
-    for vt, liste in je_viertel.items():
-        e16 = sum(abs(x - _naechste(x, 0.25)) for x, _, _ in liste)
-        e3 = sum(abs(x - _naechste(x, 1 / 3)) for x, _, _ in liste)
-        schritt = 0.25 if e16 <= e3 * 1.15 else 1 / 3  # bei Gleichstand gerade
-        fehler += min(e16, e3) if schritt == 1 / 3 else e16
-        for x, sp, v in liste:
-            tick = round(_naechste(x, schritt) * TPQ)
-            schlaege[(tick, sp)] = max(v, schlaege.get((tick, sp), 0))
+    for x, sp, v in xs:
+        tick = round(_naechste(x, schritt) * TPQ)
+        schlaege[(tick, sp)] = max(v, schlaege.get((tick, sp), 0))
     out = sorted(Schlag(t, sp, v) for (t, sp), v in schlaege.items())
-    return out, fehler / max(1, len(noten_))
+    if not xs:
+        return out, 0.0
+    if sum(e > AUSREISSER for e in fehler) > AUSREISSER_ANTEIL * len(xs):
+        return out, float('inf')
+    return out, sum(fehler) / len(xs)
 
 
 def bester_versatz(noten_: list[tuple[float, str, int]]) -> float:
@@ -157,8 +163,8 @@ def _note(s: Schlag | None, wert: int) -> str:
         return f'-{wert}'
     flag = ''
     mitte = _PEGEL.get(s.spur, 80)
-    if s.spur == 'SN' and s.vel < min(GHOST + 15, 0.55 * mitte):
-        flag = 'g'
+    if s.vel < min(GHOST + 20, 0.6 * mitte):
+        flag = 'g'  # leise — für alle Trommeln, Becken und Füße (der Player spielt sie leise)
     elif s.spur not in FUESSE and s.vel >= max(100, 1.3 * mitte):
         flag = '>'
     return f'{s.hand}{wert}{flag}'
