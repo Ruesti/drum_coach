@@ -122,3 +122,20 @@ class Klaenge(unittest.TestCase):
 class ZwischenAnzeige(unittest.TestCase):
     def test_karte_zeigt_zwischenschlaege(self):
         self.assertIn('Zwischenschläge 0 %', baue_seite(fixtures()))
+
+
+class Umbruch(unittest.TestCase):
+    def test_acht_takte_zwei_notenzeilen(self):
+        from build_seite import umbrechen
+        abc = '[V:H] |: a | b | c | d | e | f | g | h :|\n[V:F] |: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 :|\n'
+        self.assertEqual(umbrechen(abc),
+                         '[V:H] |: a | b | c | d |\n[V:F] |: 1 | 2 | 3 | 4 |\n'
+                         '[V:H] e | f | g | h :|\n[V:F] 5 | 6 | 7 | 8 :|\n')
+
+    def test_vier_takte_unveraendert(self):
+        from build_seite import umbrechen
+        abc = '[V:H] |: a | b | c | d :|\n[V:F] |: 1 | 2 | 3 | 4 :|\n'
+        self.assertEqual(umbrechen(abc), abc)
+
+    def test_player_cursor_kennt_notenzeilen(self):
+        self.assertIn('reihen', PLAYER_JS)

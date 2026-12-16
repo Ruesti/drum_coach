@@ -13,6 +13,7 @@ from modell import BEREICHE, STUFEN, Uebung
 from sheetlang import check_hands, parse_kit_line
 
 _ID = re.compile(r'^([a-z]+)\.(\d)\.([a-z0-9_]+)$')
+ZEILEN_TAKTE = (4, 8, 12, 16)  # Uli, 16.12.: Zeilen dürfen länger sein
 MIN_ZWISCHEN = 0.25
 PFLICHT_GROOVE = {'groove.1.einstieg': 'entry', 'groove.1.rock8': 'rock8'}
 BPM_MIN, BPM_MAX = 40, 240
@@ -32,8 +33,8 @@ def _pruefe_uebung(u: Uebung) -> list[str]:
     for i, z in enumerate(u.zeilen, 1):
         try:
             kl = parse_kit_line(z)
-            if kl.bars != 4:
-                f.append(f'{u.id} Zeile {i}: {kl.bars} Takte, jede Zeile hat genau 4 Takte')
+            if kl.bars not in ZEILEN_TAKTE:
+                f.append(f'{u.id} Zeile {i}: {kl.bars} Takte, erlaubt sind 4, 8, 12 oder 16')
             check_hands(kl)
         except ValueError as e:
             f.append(f'{u.id} Zeile {i}: {e}')
@@ -78,7 +79,7 @@ def pruefe(uebungen: list[Uebung], *, stufen_komplett: tuple[int, ...] = tuple(S
     g1 = [u for u in uebungen if u.bereich == 'groove' and u.stufe == 1]
     if 1 in stufen_komplett and g1 and sum((u.zwischenanteil or 0) > 0 for u in g1) < 2:
         f.append('Grooves Stufe 1: weniger als 2 Grooves mit Zwischenschlägen')
-    if any(u.bereich == 'groove' for u in uebungen):
+    if 1 in stufen_komplett and any(u.bereich == 'groove' for u in uebungen):
         ids = {u.id: u.app_id for u in uebungen}
         for id_, app in PFLICHT_GROOVE.items():
             if ids.get(id_, '—') != app:

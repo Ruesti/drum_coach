@@ -40,7 +40,11 @@ class Pruefen(unittest.TestCase):
 
     def test_zeile_falsche_laenge_mit_ort(self):
         f = pruefe([ue(zeilen=(ROCK8, DREI))], stufen_komplett=())
-        self.assertTrue(any('fuss.1.a Zeile 2' in x and '4 Takte' in x for x in f), f)
+        self.assertTrue(any('fuss.1.a Zeile 2' in x and '3 Takte' in x for x in f), f)
+
+    def test_acht_takte_erlaubt(self):
+        acht = '\n'.join(f'{z.split(":")[0]}:{z.split(":")[1]} |{z.split(":")[1]}' for z in ROCK8.splitlines())
+        self.assertEqual([x for x in pruefe([ue(zeilen=(acht,))], stufen_komplett=()) if 'Takte' in x], [])
 
     def test_zeile_unparsebar_mit_ort(self):
         f = pruefe([ue(zeilen=('SN: X4',))], stufen_komplett=())

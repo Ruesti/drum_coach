@@ -188,26 +188,32 @@
   }
 
   // ── Fortschritt: Cursor über den Noten + Balken darunter + Einzähler ──
-  // x-Positionen der Taktstriche (abcjs-bar) relativ zum Notenkasten; Cursor läuft je Takt linear.
-  function taktstriche(box) {
+  // Notenzeilen (abcjs-l0, -l1 …, je 4 Takte): Taktstrich-x und Höhe relativ zum Notenkasten.
+  function reihen(box, takte) {
     const r0 = box.getBoundingClientRect();
-    const xs = [...box.querySelectorAll('.abcjs-bar')].map(el => {
-      const r = el.getBoundingClientRect(); return r.left + r.width / 2 - r0.left;
-    }).sort((a, b) => a - b);
     const out = [];
-    for (const x of xs) if (!out.length || x - out[out.length - 1] > 4) out.push(x);
+    for (let l = 0; l * 4 < takte; l++) {
+      const bars = [...box.querySelectorAll('.abcjs-bar.abcjs-l' + l)].map(el => el.getBoundingClientRect());
+      const noten = [...box.querySelectorAll('.abcjs-note.abcjs-l' + l)].map(el => el.getBoundingClientRect());
+      const alle = bars.concat(noten);
+      if (!alle.length) return null;
+      const xs = bars.map(r => r.left + r.width / 2 - r0.left).sort((a, b) => a - b);
+      const s = [];
+      for (const x of xs) if (!s.length || x - s[s.length - 1] > 4) s.push(x);
+      const n = Math.min(4, takte - 4 * l);
+      if (s.length === n) s.unshift(noten.length ? Math.min(...noten.map(r => r.left - r0.left)) - 6 : 0);
+      if (s.length !== n + 1) return null;
+      out.push({ s, top: Math.min(...alle.map(r => r.top)) - r0.top - 4,
+                 hoehe: Math.max(...alle.map(r => r.bottom)) - Math.min(...alle.map(r => r.top)) + 8 });
+    }
     return out;
   }
-  function cursorX(box, takte, p) {
-    let s = taktstriche(box);
-    if (s.length === takte) { // Anfangsstrich fehlt: Beginn = erste Note
-      const r0 = box.getBoundingClientRect();
-      const n = [...box.querySelectorAll('.abcjs-note')].map(el => el.getBoundingClientRect().left - r0.left);
-      s = [n.length ? Math.min(...n) - 6 : 0, ...s];
-    }
-    if (s.length !== takte + 1) { const w = box.clientWidth; return w * (0.1 + 0.88 * p); }
+  function cursorPos(box, takte, p) {
+    const rs = reihen(box, takte);
+    if (!rs) return { x: box.clientWidth * (0.1 + 0.88 * p), top: 0, hoehe: box.clientHeight };
     const pos = p * takte, t = Math.min(takte - 1, Math.floor(pos));
-    return s[t] + (s[t + 1] - s[t]) * (pos - t);
+    const r = rs[Math.floor(t / 4)], k = t % 4;
+    return { x: r.s[k] + (r.s[k + 1] - r.s[k]) * (pos - t), top: r.top, hoehe: r.hoehe };
   }
   function starteAnzeige(c) {
     const box = document.getElementById('n-' + c.key);
@@ -227,7 +233,10 @@
       } else if (z) z.textContent = '';
       p = Math.min(p, 0.9999);
       if (f) f.firstChild.style.width = (p * 100) + '%';
-      if (c.cursor && box) c.cursor.style.left = cursorX(box, c.takte, p) + 'px';
+      if (c.cursor && box) {
+        const q = cursorPos(box, c.takte, p);
+        c.cursor.style.left = q.x + 'px'; c.cursor.style.top = q.top + 'px'; c.cursor.style.height = q.hoehe + 'px';
+      }
       requestAnimationFrame(bild);
     }
     requestAnimationFrame(bild);

@@ -49,10 +49,10 @@ article h3 { margin: 0; font-size: 19px; } .id { font: 12px ui-monospace, monosp
 .steuer input.tempo { width: 64px; font-size: 16px; }
 button { font-size: 15px; padding: 4px 12px; border-radius: 6px; border: 1px solid var(--ink); background: #fff; cursor: pointer; }
 button.laeuft { background: var(--akzent); color: #fff; border-color: var(--akzent); }
-.zeile { display: grid; grid-template-columns: 36px 1fr auto; gap: 8px; align-items: center;
+.zeile { display: grid; grid-template-columns: 36px 1fr auto; gap: 8px; align-items: start;
   border-top: 1px solid var(--linie); padding-top: 6px; margin-top: 6px; }
-.nr { font: 700 18px ui-monospace, monospace; } .noten { min-width: 0; position: relative; }
-.cursor { position: absolute; top: 0; bottom: 0; width: 3px; margin-left: -1px; background: var(--akzent);
+.nr { font: 700 18px ui-monospace, monospace; padding-top: 18px; } .noten { min-width: 0; position: relative; }
+.cursor { position: absolute; top: 0; height: 100%; width: 3px; margin-left: -1px; background: var(--akzent);
   opacity: .75; border-radius: 2px; pointer-events: none; }
 .fortschritt { grid-column: 2; height: 6px; background: var(--linie); border-radius: 3px; position: relative;
   overflow: hidden; display: none; }
@@ -74,6 +74,27 @@ for (const el of document.querySelectorAll('script[type="application/json"]')) {
 """
 
 
+def umbrechen(abc: str, je: int = 4) -> str:
+    """Zwei-Stimmen-abc ([V:H]/[V:F], je eine Zeile) alle [je] Takte in eine neue Notenzeile umbrechen."""
+    stimmen = {}
+    for z in abc.strip('\n').split('\n'):
+        kopf, body = z.split(' ', 1)
+        wdh = body.startswith('|: ')
+        inner = body[3:-3] if wdh else body[:-2]
+        stimmen[kopf] = (wdh, inner.split(' | '))
+    takte = len(next(iter(stimmen.values()))[1])
+    if takte <= je:
+        return abc
+    out = []
+    for a in range(0, takte, je):
+        for kopf, (wdh, bars) in stimmen.items():
+            teil = ' | '.join(bars[a:a + je])
+            anfang = '|: ' if wdh and a == 0 else ''
+            ende = (' :|' if wdh else ' |') if a + je >= takte else ' |'
+            out.append(f'{kopf} {anfang}{teil}{ende}')
+    return '\n'.join(out) + '\n'
+
+
 def _json(d: dict) -> str:
     return json.dumps(d, sort_keys=True, ensure_ascii=False, separators=(',', ':')).replace('</', '<\\/')
 
@@ -83,7 +104,7 @@ def _zeilen_daten(u: Uebung) -> list[tuple[str, dict]]:
     for n, kl in enumerate(u.kitlines, 1):
         evs = [[e.tick, e.spur, int(e.akzent), int(e.ghost), e.vorschlaege] for e in ereignisse(kl)]
         out.append((f'{u.id}:{n}', {'takte': kl.bars, 'ereignisse': evs, 'klick': u.klick.schlaege(kl.bars),
-                                     'abc': KIT_ABC_HEADER + kit_line_to_abc(kl)}))
+                                     'abc': KIT_ABC_HEADER + umbrechen(kit_line_to_abc(kl))}))
     return out
 
 
@@ -127,6 +148,15 @@ def _karte(u: Uebung) -> str:
             f'{"".join(zeilen)}</article>')
 
 
+def _gmd_nachweis(uebungen: list[Uebung]) -> str:
+    if not any('.gmd' in u.id for u in uebungen):
+        return ''
+    return ('<p class="leise klein">Grooves und Fills mit „gmd“ im Namen: <a href="https://magenta.tensorflow.org/datasets/groove">'
+            'Groove MIDI Dataset</a> (Gillick, Roberts, Engel, Eck, Bamman: „Learning to Groove with Inverse Sequence '
+            'Transformations“, ICML 2019), Lizenz <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>; '
+            'aus den MIDI-Aufnahmen in Noten gerundet, Hände zugeordnet, geschnitten.</p>')
+
+
 def baue_seite(uebungen: list[Uebung]) -> str:
     e = html.escape
     kopf = ''.join(f'<th>Stufe {s}</th>' for s in STUFEN)
@@ -154,6 +184,7 @@ oder „passt", „raus", „fehlt: …".</p>
 <p class="leise klein">Klänge: <a href="https://github.com/sfzinstruments/DrumGizmo.MuldjordKit">MuldjordKit</a>
 von Lars Muldjord (SFZ-Fassung: kinwie), Lizenz <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>;
 ausgewählt, gemischt und gekürzt. Ohne Sample (Hi-Hat-Fuß, Rim, Splash) klingt ein Synthesizer.</p>
+{_gmd_nachweis(uebungen)}
 </main>
 <script type="application/json" id="klaenge">{_klaenge_json()}</script>
 <script src="{ABCJS}"></script>
