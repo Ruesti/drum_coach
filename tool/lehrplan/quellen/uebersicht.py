@@ -44,13 +44,13 @@ def baue(ks: list[gmd.Kandidat], audio_ordner: pathlib.Path | None = None) -> st
         z = u.zwischenanteil
         punkte = gmd.schwierigkeit_punkte(k)
         daten = {'art': k.art, 'stil': haupt, 'bpm': k.bpm, 'punkte': punkte,
-                 'zw': -1 if z is None else round(100 * z)}
+                 'zw': -1 if z is None else round(100 * z), 'orig': bool(u.aufnahme)}
         zeilen.append(
             f'<tr class="eintrag" data-f=\'{e(json.dumps(daten))}\' data-id="{e(u.id)}">'
             f'<td>{ARTEN[k.art]}</td><td>{e(haupt)}</td><td>{e(unter)}</td><td>{e(k.drummer)}</td>'
             f'<td class="zahl">{k.bpm}</td><td class="zahl">{"●" * punkte}{"○" * (5 - punkte)}</td>'
             f'<td class="zahl">{"–" if z is None else f"{round(100 * z)} %"}</td>'
-            f'<td class="id">{e(u.id)}</td></tr>'
+            f'<td class="id">{e(u.id)}{" 🔊" if u.aufnahme else ""}</td></tr>'
             f'<tr class="karte" hidden><td colspan="8"><template>{_karte(u)}</template></td></tr>')
     optionen = ''.join(f'<option>{e(s)}</option>' for s in stile)
     n_beat = sum(k.art == 'beat' for k in ks)
@@ -83,6 +83,7 @@ zwischen den Achteln, Tempo ab 110. Zwischenschläge = Anteil von Kick/Snare, di
 <select id="f-pmax"><option value="5">bis ●●●●●</option><option value="1">bis ●</option><option value="2">bis ●●</option>
 <option value="3">bis ●●●</option><option value="4">bis ●●●●</option></select></label>
 <label>Zwischenschläge ab <input id="f-zw" type="number" placeholder="%"></label>
+<label><input id="f-orig" type="checkbox" checked> nur Grooves mit Original-Aufnahme</label>
 <label><input id="f-suche" type="search" placeholder="Suche (Unterstil, Drummer, ID)"></label>
 <span id="f-anzahl" class="leise"></span>
 </div>
@@ -113,12 +114,13 @@ function filtern() {
     const f = JSON.parse(tr.dataset.f);
     const ok = (!art || f.art === art) && (!stil || f.stil === stil) && f.bpm >= bmin && f.bpm <= bmax
       && f.punkte >= pmin && f.punkte <= pmax && (zw < 0 || f.zw >= zw)
-      && (!q || tr.textContent.toLowerCase().includes(q));
+      && (!q || tr.textContent.toLowerCase().includes(q))
+      && (!$('f-orig').checked || f.art !== 'beat' || f.orig);
     tr.hidden = !ok; if (!ok) tr.nextElementSibling.hidden = true; else n++;
   }
   $('f-anzahl').textContent = n + ' von ' + eintraege.length;
 }
-for (const id of ['f-art', 'f-stil', 'f-bmin', 'f-bmax', 'f-pmin', 'f-pmax', 'f-zw', 'f-suche'])
+for (const id of ['f-art', 'f-stil', 'f-bmin', 'f-bmax', 'f-pmin', 'f-pmax', 'f-zw', 'f-suche', 'f-orig'])
   $(id).addEventListener('input', filtern);
 let sortSpalte = null, auf = true;
 for (const th of document.querySelectorAll('th[data-s]')) th.addEventListener('click', () => {

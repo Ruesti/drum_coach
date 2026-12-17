@@ -17,3 +17,12 @@ Die Kandidatenseite ist zum Auswählen da; ausgewählte Übungen kommen von Hand
 Schwierigkeit, Zwischenschlägen; Noten + Ton auf Klick):
 
     python3 -m quellen.uebersicht /tmp/gmd/groove /tmp/drum-coach-gmd.html
+
+Original-Aufnahmen (Uli, 17.12.: „mit den Original-Aufnahmen überlagern“): das volle Archiv
+`groove-v1.0.0.zip` (5,1 GB, mit Audio) laden, dann
+
+    python3 -m quellen.audio groove-v1.0.0.zip /tmp/gmd/groove ~/apk-download/gmd-audio
+    python3 -m quellen.uebersicht /tmp/gmd/groove ~/apk-download/drum-coach-gmd.html
+
+Audio und MIDI sind zeitgleich (gemessen: Kick-Versatz ≤ 6 ms). Die Übersicht verweist auf
+`gmd-audio/<name>.ogg` neben der Seite; der Player spielt sie im Originaltempo in Schleife.
