@@ -1,11 +1,30 @@
-// Player der Lehrplan-Kurationsseite: Schlagzeug-Samples (Synth als Ersatz) + Klick über WebAudio.
-// Eine Wiedergabe zur Zeit; ■ und jeder neue ▶ stoppen zuerst. Tempo gilt ab dem nächsten Durchlauf.
+// Player der Lehrplan-Seiten: Schlagzeug-Samples (Synth als Ersatz) oder Original-Aufnahme, Klick, Mischpult.
+// Eine Wiedergabe zur Zeit; ■ und jeder neue ▶ stoppen zuerst.
+// Alles live während des Spielens (Uli, 17.12.): Tempo stufenlos ohne Tonänderung, Original ↔ Samples,
+// Klick an/aus, Lautstärke und Stumm je Instrument.
+//
+// Uhr: eine Position in Ticks (24 je Viertel, negativ = Einzähler). Mit Samples läuft sie an der
+// AudioContext-Uhr (Anker + Tempo); mit Original-Aufnahme folgt sie dem Audio-Element (playbackRate,
+// tonhöhentreu), Klick und Cursor werden daran ausgerichtet.
 (function () {
   'use strict';
   const TAKT = 96; // Ticks je 4/4-Takt (24 je Viertel)
+  const VORLAUF = 0.12; // s, so weit im Voraus wird eingeplant
+  const MIN_RATE = 0.5; // Original: langsamste Wiedergabe (tonhöhentreu)
   let ctx = null, noise = null, timer = null, cur = null, bus = null, limiter = null, startNr = 0;
   const PROBEN = {}; // stimme -> [leise, mittel, laut] AudioBuffer (aus <script id="klaenge">)
   let probenLaden = null, offeneHH = null;
+
+  // ── Einstellungen (bleiben im Browser gespeichert) ──
+  const GRUPPEN = { kick: 'Kick', snare: 'Snare', hihat: 'Hi-Hat', toms: 'Toms', becken: 'Becken',
+                    original: 'Original', klick: 'Klick' };
+  const GRUPPE = { BD: 'kick', SN: 'snare', SR: 'snare', HH: 'hihat', HO: 'hihat', HP: 'hihat',
+                   T1: 'toms', T2: 'toms', F1: 'toms', F2: 'toms', C1: 'becken', C2: 'becken', CH: 'becken',
+                   SP: 'becken', RD: 'becken', RB: 'becken' };
+  const einst = { klick: !document.body.hasAttribute('data-klick-aus'), original: true,
+                  laut: Object.fromEntries(Object.keys(GRUPPEN).map(g => [g, 1])), stumm: {} };
+  try { Object.assign(einst, JSON.parse(localStorage.getItem('lehrplan-player') || '{}')); } catch (e) { /* ohne Speicher */ }
+  function merke() { try { localStorage.setItem('lehrplan-player', JSON.stringify(einst)); } catch (e) { /* egal */ } }
 
   function audio() {
     if (!ctx) {
@@ -22,7 +41,7 @@
     return ctx;
   }
 
-  // Jeder Klang hängt am Bus der laufenden Wiedergabe; stop() trennt den Bus ab.
+  // ── Synth-Ersatz (nur für Stimmen ohne Sample) ──
   function env(out, t, vol, decay) {
     const g = ctx.createGain();
     g.gain.setValueAtTime(vol, t);
@@ -46,7 +65,6 @@
     s.connect(f); f.connect(env(out, t, vol, decay));
     s.start(t); s.stop(t + decay + 0.05);
   }
-
   const KLANG = {
     BD: (o, t, v) => tone(o, t, 'sine', 150, 45, v * 1.2, 0.35),
     SN: (o, t, v) => { hiss(o, t, 'highpass', 1200, v * 0.7, 0.18); tone(o, t, 'triangle', 190, 160, v * 0.5, 0.1); },
@@ -65,6 +83,7 @@
     RD: (o, t, v) => { hiss(o, t, 'highpass', 8500, v * 0.3, 0.45); tone(o, t, 'sine', 3100, 3100, v * 0.08, 0.4); },
     RB: (o, t, v) => { tone(o, t, 'sine', 2500, 2500, v * 0.25, 0.6); tone(o, t, 'sine', 3700, 3700, v * 0.12, 0.5); },
   };
+
   // ── Samples: einmal dekodieren; fehlt eins, spielt der Synth (KLANG) ──
   function ladeProben() {
     if (probenLaden) return probenLaden;
@@ -82,24 +101,24 @@
     return (probenLaden = Promise.all(jobs));
   }
   const ERSATZ = { F2: ['F1', 0.85] }; // zweite Stand-Tom = tiefer gestimmte erste
-  // Mischung (Uli, 17.12.: „Becken viel zu laut, Kick hört man fast nicht“): Kick vorn, Becken zurück.
-  // Laptop-Lautsprecher verlieren den Kick-Bass (~7 dB), daher der kräftige Zuschlag.
+  // Grundmischung (Uli, 17.12.: „Becken viel zu laut, Kick hört man fast nicht“); das Mischpult regelt darüber.
   const MISCHUNG = { BD: 2.2, SN: 1.0, SR: 1.0, T1: 1.1, T2: 1.1, F1: 1.1, F2: 1.1,
                      HH: 0.7, HO: 0.55, HP: 0.7, RD: 0.45, RB: 0.5, C1: 0.5, C2: 0.5, CH: 0.45 };
   const AUSKLANG = { RD: 1, RB: 1, C1: 1, C2: 1, CH: 1 }; // neuer Schlag dämpft den Nachhall des vorigen
   const letzter = {};
-  function probe(out, t, sp, stufe, gain) {
+  function ziel(sp) { return (cur && cur.gruppen[GRUPPE[sp] || 'snare']) || bus; }
+  function probe(t, sp, stufe, gain) {
     const [q, rate] = ERSATZ[sp] || [sp, 1];
     const l = PROBEN[q];
     const buf = l && (l[stufe] || l[1] || l[2] || l[0]);
     if (!buf) return false;
     const src = ctx.createBufferSource(), g = ctx.createGain();
     src.buffer = buf; src.playbackRate.value = rate; g.gain.value = gain * (MISCHUNG[sp] || 1);
-    src.connect(g); g.connect(out); src.start(t);
+    src.connect(g); g.connect(ziel(sp)); src.start(t);
     if (AUSKLANG[sp]) {
       const v = letzter[sp];
-      if (v && v.ctx === out) v.g.gain.setTargetAtTime(0, t, 0.12);
-      letzter[sp] = { g, ctx: out };
+      if (v && v.bus === bus) v.g.gain.setTargetAtTime(0, t, 0.12);
+      letzter[sp] = { g, bus };
     }
     if (sp === 'HH' || sp === 'HP') { // Hi-Hat schließt: offener Klang bricht ab
       if (offeneHH) offeneHH.gain.setTargetAtTime(0, t, 0.015);
@@ -107,46 +126,59 @@
     } else if (sp === 'HO') offeneHH = g;
     return true;
   }
-  function stimme(out, t, sp, stufe, gain) {
-    if (probe(out, t, sp, stufe, gain)) return;
+  function stimme(t, sp, stufe, gain) {
+    if (probe(t, sp, stufe, gain)) return;
     const k = KLANG[sp];
-    if (k) k(out, t, [0.3, 0.7, 1.0][stufe] * gain);
+    if (k) k(ziel(sp), t, [0.3, 0.7, 1.0][stufe] * gain);
   }
-
-  function klick(out, t, eins) { tone(out, t, 'sine', eins ? 2000 : 1500, eins ? 2000 : 1500, 0.35, 0.03); }
-
-  function spiele(out, t, e) { // e = [tick, spur, akzent, ghost, vorschlaege]
+  function klick(t, eins) {
+    tone(cur ? cur.gruppen.klick : bus, t, 'sine', eins ? 2000 : 1500, eins ? 2000 : 1500, 0.35, 0.03);
+  }
+  function spiele(t, e) { // e = [tick, spur, akzent, ghost, vorschlaege]
     const stufe = e[2] ? 2 : e[3] ? 0 : 1;
-    for (let g = e[4]; g > 0; g--) stimme(out, t - 0.03 * g, e[1], 0, 0.6); // Vorschläge leise
-    stimme(out, t, e[1], stufe, 1.0);
+    for (let g = e[4]; g > 0; g--) stimme(t - 0.03 * g, e[1], 0, 0.6); // Vorschläge leise
+    stimme(t, e[1], stufe, 1.0);
   }
 
+  // ── Übungs-Felder ──
+  const feld = (art, uebung) => document.querySelector(`input.${art}[data-uebung="${uebung}"]`);
   function tempoVon(uebung) {
-    const f = document.querySelector(`input.tempo[data-uebung="${uebung}"]`);
-    const b = parseInt(f && f.value, 10);
+    const b = parseFloat(feld('tempo', uebung) && feld('tempo', uebung).value);
     return b >= 20 && b <= 300 ? b : 80;
   }
-  function original(uebung) {
-    const f = document.querySelector(`input.original[data-uebung="${uebung}"]`);
-    return !!f && f.checked;
+  function schleife(uebung) { const f = feld('schleife', uebung); return !f || f.checked; }
+
+  // ── Uhr ──
+  const tps = c => c.bpm * 24 / 60; // Ticks je Sekunde
+  function posBei(c, t) { return c.anker.pos + (t - c.anker.t) * tps(c); }
+  function zeitBei(c, pos) { return c.anker.t + (pos - c.anker.pos) / tps(c); }
+  function neuAnkern(c) { const t = ctx.currentTime; c.anker = { t, pos: posBei(c, t) }; }
+
+  // Original-Aufnahme als Audio-Element (playbackRate ändert das Tempo ohne Tonhöhe)
+  function aufnahmeElement(c) {
+    if (c.el || !c.d.aufnahme) return c.el;
+    const el = new Audio();
+    el.src = c.d.aufnahme.datei; el.preload = 'auto'; el.loop = schleife(c.uebung);
+    el.preservesPitch = true; el.mozPreservesPitch = true; el.webkitPreservesPitch = true;
+    const quelle = ctx.createMediaElementSource(el);
+    quelle.connect(c.gruppen.original);
+    c.el = el; c.elLetzte = 0; c.elRunde = 0;
+    return el;
   }
-  const AUFNAHMEN = new Map(); // datei -> Promise<AudioBuffer>
-  function ladeAufnahme(datei) {
-    if (!AUFNAHMEN.has(datei))
-      AUFNAHMEN.set(datei, fetch(datei).then(r => { if (!r.ok) throw new Error(datei + ': ' + r.status); return r.arrayBuffer(); })
-        .then(b => ctx.decodeAudioData(b)));
-    return AUFNAHMEN.get(datei);
+  function elPos(c) { // Position der Aufnahme in Ticks seit Zeilenbeginn, Runden mitgezählt
+    const p = c.el.currentTime * c.d.aufnahme.bpm * 24 / 60;
+    if (p < c.elLetzte - c.total / 2) c.elRunde++;
+    c.elLetzte = p;
+    return c.elRunde * c.total + p;
   }
-  function schleife(uebung) {
-    const f = document.querySelector(`input.schleife[data-uebung="${uebung}"]`);
-    return !f || f.checked;
-  }
+  function originalAn(c) { return !!(c.d.aufnahme && einst.original); }
 
   function stop() {
     startNr++;
     offeneHH = null;
     if (timer) clearInterval(timer);
     timer = null;
+    if (cur && cur.el) { cur.el.pause(); cur.el.removeAttribute('src'); }
     if (bus) bus.disconnect();
     bus = null;
     if (cur) {
@@ -157,10 +189,10 @@
       if (z) z.textContent = '';
     }
     cur = null;
+    leiste();
   }
 
-  // Ein Durchlauf = Liste [zeitTicks, art, ereignis]; Einzähler steht vor dem ersten.
-  function durchlauf(d) {
+  function liste(d) { // [tick, art, x] eines Durchlaufs, sortiert
     const l = d.ereignisse.map(e => [e[0], 'e', e]);
     for (const k of d.klick) l.push([k, 'k', k % TAKT === 0]);
     return l.sort((a, b) => a[0] - b[0]);
@@ -173,56 +205,162 @@
     const uebung = key.split(':')[0];
     const a = audio();
     await ladeProben(); // nur beim ersten Mal spürbar
-    // Original-Aufnahme: festes Tempo der Aufnahme, die Samples schweigen
-    const orig = d.aufnahme && original(uebung);
-    let aufnahme = null;
-    if (orig) {
-      const feld = document.querySelector(`input.tempo[data-uebung="${uebung}"]`);
-      if (feld) feld.value = d.aufnahme.bpm;
-      try { aufnahme = await ladeAufnahme(d.aufnahme.datei); } catch (e) { aufnahme = null; }
-    }
     if (mein !== startNr) return; // inzwischen gestoppt oder neu gestartet
     bus = a.createGain();
     bus.gain.value = 1.6;
     bus.connect(limiter);
-    const out = bus;
-    const liste = durchlauf(d);
-    let bpm = aufnahme ? d.aufnahme.bpm : tempoVon(uebung);
-    let tick = 60 / bpm / 24;
-    let beginn = a.currentTime + 0.1 + 4 * 24 * tick; // nach 4 Klicks Einzähler
-    if (aufnahme) { // ein Durchlauf = die geschnittene Phrase, nahtlos in Schleife
-      const src = a.createBufferSource(), g = a.createGain();
-      src.buffer = aufnahme; g.gain.value = 0.9;
-      const dauer = d.takte * TAKT * tick;
-      src.loop = schleife(uebung); src.loopStart = 0; src.loopEnd = Math.min(dauer, aufnahme.duration);
-      src.connect(g); g.connect(bus); src.start(beginn, 0);
-      if (!src.loop) src.stop(beginn + dauer);
+    const gruppen = {};
+    for (const g of Object.keys(GRUPPEN)) {
+      gruppen[g] = a.createGain();
+      gruppen[g].gain.value = einst.stumm[g] ? 0 : einst.laut[g];
+      gruppen[g].connect(bus);
     }
-    for (let i = 0; i < 4; i++) klick(bus, a.currentTime + 0.1 + i * 24 * tick, i === 0);
-    let i = 0;
-    cur = { knopf, key, takte: d.takte, beginn, tick, vorher: null };
+    const c = cur = { key, knopf, d, uebung, gruppen, total: d.takte * TAKT, liste: liste(d),
+                      bpm: tempoVon(uebung), runde: -1, i: 0, el: null };
+    if (originalAn(c)) { aufnahmeElement(c); c.bpm = Math.max(c.bpm, MIN_RATE * c.d.aufnahme.bpm); }
+    c.anker = { t: a.currentTime + 0.1, pos: -4 * 24 }; // 4 Klicks Einzähler
     knopf.classList.add('laeuft');
-    starteAnzeige(cur);
-    function schedule() {
-      const bis = a.currentTime + 0.1;
-      while (true) {
-        if (i >= liste.length) {
-          const ende = beginn + d.takte * TAKT * tick;
-          if (!schleife(uebung)) { if (a.currentTime > ende) stop(); return; }
-          cur.vorher = { beginn, tick };
-          beginn = ende; i = 0;
-          if (!aufnahme) { bpm = tempoVon(uebung); tick = 60 / bpm / 24; }
-          cur.beginn = beginn; cur.tick = tick;
-        }
-        const [z, art, x] = liste[i];
-        const t = beginn + z * tick;
-        if (t > bis) return;
-        if (art === 'k') klick(out, t, x); else if (!aufnahme) spiele(out, t, x);
-        i++;
+    starteAnzeige(c);
+    leiste();
+    plane();
+    timer = setInterval(plane, 25);
+  }
+
+  // Original synchron halten: läuft das Element, ist es die Uhr; vor dem Start (Einzähler) die AudioContext-Uhr.
+  function folgeAufnahme(c) {
+    const el = c.el;
+    if (!el || !originalAn(c)) return;
+    el.playbackRate = c.bpm / c.d.aufnahme.bpm;
+    const jetzt = ctx.currentTime;
+    const pos = posBei(c, jetzt);
+    if (el.paused) {
+      if (pos >= -tps(c) * 0.05) { // gleich geht's los: an der passenden Stelle einsetzen
+        el.currentTime = Math.max(0, pos % c.total) / (c.d.aufnahme.bpm * 24 / 60);
+        c.elLetzte = 0; c.elRunde = Math.floor(Math.max(0, pos) / c.total);
+        el.play().catch(() => {});
       }
+      return;
     }
-    schedule();
-    timer = setInterval(schedule, 25);
+    if (el.currentTime > 0) c.anker = { t: jetzt, pos: elPos(c) };
+  }
+
+  function plane() {
+    const c = cur;
+    if (!c) return;
+    folgeAufnahme(c);
+    const jetzt = ctx.currentTime;
+    const bis = posBei(c, jetzt + VORLAUF);
+    const orig = originalAn(c) && c.el;
+    for (;;) {
+      let pos, art, x;
+      if (c.runde < 0) { // Einzähler: 4 Klicks (immer, auch ohne Klick)
+        if (c.i >= 4) { c.runde = 0; c.i = 0; continue; }
+        pos = -96 + c.i * 24; art = 'k'; x = c.i === 0;
+      } else {
+        if (c.i >= c.liste.length) {
+          if (!schleife(c.uebung)) { if (posBei(c, jetzt) > c.total) stop(); return; }
+          c.runde++; c.i = 0;
+        }
+        const it = c.liste[c.i];
+        pos = c.runde * c.total + it[0]; art = it[1]; x = it[2];
+      }
+      if (pos > bis) return;
+      const t = zeitBei(c, pos);
+      c.i++;
+      if (t < jetzt - 0.01) continue; // verpasst (z. B. nach Tempowechsel) — nicht nachholen
+      if (art === 'k') { if (c.runde < 0 || einst.klick) klick(t, x); }
+      else if (!orig) spiele(t, x);
+    }
+  }
+
+  // ── live ändern ──
+  function setzeTempo(bpm) {
+    const c = cur;
+    if (!c || !(bpm >= 20 && bpm <= 300)) return;
+    if (originalAn(c)) bpm = Math.max(bpm, MIN_RATE * c.d.aufnahme.bpm); // darunter hält der Browser die Tonhöhe nicht
+    neuAnkern(c);
+    c.bpm = bpm;
+    if (c.el) c.el.playbackRate = bpm / c.d.aufnahme.bpm;
+    const f = feld('tempo', c.uebung);
+    if (f && document.activeElement !== f) f.value = Math.round(bpm);
+    leiste();
+  }
+  function setzeOriginal(an) {
+    einst.original = an; merke();
+    const c = cur;
+    if (!c || !c.d.aufnahme) { leiste(); return; }
+    neuAnkern(c);
+    if (an) { aufnahmeElement(c); if (c.bpm < MIN_RATE * c.d.aufnahme.bpm) c.bpm = MIN_RATE * c.d.aufnahme.bpm; }
+    else if (c.el) c.el.pause();
+    leiste();
+  }
+  function setzeKlick(an) { einst.klick = an; merke(); leiste(); }
+  function setzeLaut(g, v, stumm) {
+    if (v !== undefined) einst.laut[g] = v;
+    if (stumm !== undefined) einst.stumm[g] = stumm;
+    merke();
+    if (cur) cur.gruppen[g].gain.setTargetAtTime(einst.stumm[g] ? 0 : einst.laut[g], ctx.currentTime, 0.02);
+    leiste();
+  }
+
+  // ── Bedienleiste (unten, solange etwas spielt) ──
+  let leisteEl = null, pultOffen = false;
+  function baueLeiste() {
+    leisteEl = document.createElement('div');
+    leisteEl.className = 'leiste';
+    leisteEl.innerHTML = `
+      <button data-stop title="Stopp">■</button>
+      <span class="l-name"></span>
+      <label class="l-tempo">Tempo <input type="range" min="30" max="240" step="1" class="l-regler">
+        <input type="number" min="20" max="300" class="l-zahl"> BPM <span class="l-orig leise"></span></label>
+      <label><input type="checkbox" class="l-klick"> Klick</label>
+      <span class="l-quelle"><label><input type="radio" name="l-quelle" value="orig"> Original</label>
+        <label><input type="radio" name="l-quelle" value="samples"> Samples</label></span>
+      <button class="l-pultknopf" title="Lautstärke je Instrument">Mischpult ▾</button>
+      <div class="l-pult" hidden></div>`;
+    document.body.appendChild(leisteEl);
+    const pult = leisteEl.querySelector('.l-pult');
+    pult.innerHTML = Object.entries(GRUPPEN).map(([g, n]) => `<label class="l-kanal">${n}
+      <input type="range" min="0" max="1.5" step="0.05" data-laut="${g}">
+      <button data-stumm="${g}" title="stumm">M</button></label>`).join('');
+    const regler = leisteEl.querySelector('.l-regler'), zahl = leisteEl.querySelector('.l-zahl');
+    regler.addEventListener('input', () => setzeTempo(+regler.value));
+    zahl.addEventListener('change', () => setzeTempo(+zahl.value));
+    leisteEl.querySelector('.l-klick').addEventListener('change', ev => setzeKlick(ev.target.checked));
+    for (const r of leisteEl.querySelectorAll('input[name="l-quelle"]'))
+      r.addEventListener('change', () => setzeOriginal(r.value === 'orig' && r.checked));
+    leisteEl.querySelector('.l-pultknopf').addEventListener('click', () => { pultOffen = !pultOffen; leiste(); });
+    pult.addEventListener('input', ev => { const g = ev.target.dataset.laut; if (g) setzeLaut(g, +ev.target.value); });
+    pult.addEventListener('click', ev => { const g = ev.target.dataset.stumm; if (g) setzeLaut(g, undefined, !einst.stumm[g]); });
+  }
+  function leiste() {
+    if (!leisteEl) baueLeiste();
+    const c = cur;
+    leisteEl.classList.toggle('an', !!c);
+    if (!c) return;
+    const titel = document.querySelector(`[id="${c.uebung}"] h3`);
+    leisteEl.querySelector('.l-name').textContent =
+      (titel ? titel.textContent : c.uebung) + ' · Zeile ' + c.key.split(':')[1];
+    const regler = leisteEl.querySelector('.l-regler'), zahl = leisteEl.querySelector('.l-zahl');
+    if (document.activeElement !== regler) regler.value = Math.round(c.bpm);
+    if (document.activeElement !== zahl) zahl.value = Math.round(c.bpm);
+    leisteEl.querySelector('.l-orig').textContent = c.d.aufnahme ? `(Aufnahme: ${c.d.aufnahme.bpm})` : '';
+    leisteEl.querySelector('.l-klick').checked = einst.klick;
+    const q = leisteEl.querySelector('.l-quelle');
+    q.hidden = !c.d.aufnahme;
+    for (const r of q.querySelectorAll('input')) r.checked = (r.value === 'orig') === einst.original;
+    const pult = leisteEl.querySelector('.l-pult');
+    pult.hidden = !pultOffen;
+    const nurOriginal = originalAn(c);
+    for (const k of pult.querySelectorAll('.l-kanal')) {
+      const g = k.querySelector('[data-laut]').dataset.laut;
+      const aus = nurOriginal ? !['original', 'klick'].includes(g) : g === 'original';
+      k.classList.toggle('aus', aus);
+      k.title = aus ? (nurOriginal ? 'Die Original-Aufnahme ist fertig gemischt — hier wirken nur „Original“ und „Klick“.'
+                                    : 'Nur im Original-Modus') : '';
+    }
+    for (const r of pult.querySelectorAll('[data-laut]')) if (document.activeElement !== r) r.value = einst.laut[r.dataset.laut];
+    for (const b of pult.querySelectorAll('[data-stumm]')) b.classList.toggle('stumm', !!einst.stumm[b.dataset.stumm]);
   }
 
   // ── Fortschritt: Cursor über den Noten + Balken darunter + Einzähler ──
@@ -260,19 +398,19 @@
     if (box) { c.cursor = document.createElement('div'); c.cursor.className = 'cursor'; box.appendChild(c.cursor); }
     function bild() {
       if (cur !== c) return;
-      const jetzt = ctx.currentTime - (ctx.outputLatency || ctx.baseLatency || 0);
-      let lauf = c;
-      if (jetzt < c.beginn && c.vorher) lauf = c.vorher; // der neue Durchlauf ist schon geplant, klingt aber noch nicht
-      const dauer = c.takte * TAKT * lauf.tick;
-      let p = (jetzt - lauf.beginn) / dauer;
-      if (p < 0) { // Einzähler
-        if (z) z.textContent = Math.min(4, Math.ceil(-p * dauer / (24 * lauf.tick)));
+      const pos = posBei(c, ctx.currentTime - (ctx.outputLatency || ctx.baseLatency || 0));
+      let p;
+      if (pos < 0) { // Einzähler
+        if (z) z.textContent = Math.min(4, Math.ceil(-pos / 24));
         p = 0;
-      } else if (z) z.textContent = '';
+      } else {
+        if (z) z.textContent = '';
+        p = (pos % c.total) / c.total;
+      }
       p = Math.min(p, 0.9999);
       if (f) f.firstChild.style.width = (p * 100) + '%';
       if (c.cursor && box) {
-        const q = cursorPos(box, c.takte, p);
+        const q = cursorPos(box, c.d.takte, p);
         c.cursor.style.left = q.x + 'px'; c.cursor.style.top = q.top + 'px'; c.cursor.style.height = q.hoehe + 'px';
       }
       requestAnimationFrame(bild);
@@ -285,8 +423,17 @@
     if (p) { start(p.dataset.play, p); return; }
     if (ev.target.closest('[data-stop]')) { stop(); return; }
     const s = ev.target.closest('[data-setze-tempo]');
-    if (s) document.querySelector(`input.tempo[data-uebung="${s.dataset.uebung}"]`).value = s.dataset.setzeTempo;
+    if (s) {
+      feld('tempo', s.dataset.uebung).value = s.dataset.setzeTempo;
+      if (cur && cur.uebung === s.dataset.uebung) setzeTempo(+s.dataset.setzeTempo);
+    }
+  });
+  document.addEventListener('input', ev => { // Tempo-Feld der laufenden Übung wirkt sofort
+    const f = ev.target;
+    if (cur && f.matches && f.matches('input.tempo') && f.dataset.uebung === cur.uebung) setzeTempo(+f.value);
   });
   const geladen = () => Object.values(PROBEN).flat().filter(Boolean).length;
-  window.LehrplanPlayer = { start, stop, geladen };
+  const zustand = () => cur && { pos: posBei(cur, ctx.currentTime), bpm: cur.bpm, original: originalAn(cur) && !!cur.el,
+                                 elZeit: cur.el ? cur.el.currentTime : null, elRate: cur.el ? cur.el.playbackRate : null };
+  window.LehrplanPlayer = { start, stop, geladen, setzeTempo, setzeOriginal, setzeKlick, setzeLaut, zustand };
 })();

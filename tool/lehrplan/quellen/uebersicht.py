@@ -28,7 +28,7 @@ def _uebung(k: gmd.Kandidat, audio_ordner: pathlib.Path | None = None) -> Uebung
                f'(Abweichung {k.fehler * 100:.0f} % einer Viertel). Datei: {k.datei}')
     titel = f'{stil.title()} {ARTEN[k.art].lower()} ({k.drummer})'.encode('ascii', 'ignore').decode()
     aufnahme = None
-    if audio_ordner is not None and k.art == 'beat' and (audio_ordner / f'{name}.ogg').exists():
+    if audio_ordner is not None and (audio_ordner / f'{name}.ogg').exists():
         aufnahme = {'datei': f'{audio_ordner.name}/{name}.ogg', 'bpm': k.bpm}
     return Uebung(f'{bereich}.{gmd.schwierigkeit(k)}.{name}', bereich, gmd.schwierigkeit(k), titel, hinweis,
                   (k.zeile,), start, ziel, aufnahme=aufnahme)
@@ -58,7 +58,7 @@ def baue(ks: list[gmd.Kandidat], audio_ordner: pathlib.Path | None = None) -> st
 <html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>DrumCoach · Groove MIDI Dataset · Übersicht</title><style>{STYLE}
 table.liste {{ border-collapse: collapse; width: 100%; font-size: 14px; }}
-table.liste th {{ text-align: left; position: sticky; top: 0; background: var(--papier); border-bottom: 2px solid var(--ink);
+table.liste th {{ text-align: left; position: sticky; top: 0; z-index: 2; background: var(--papier); border-bottom: 2px solid var(--ink);
   cursor: pointer; padding: 4px 6px; }}
 table.liste td {{ padding: 3px 6px; border-bottom: 1px solid var(--linie); }}
 tr.eintrag {{ cursor: pointer; }} tr.eintrag:hover {{ background: #fff; }} tr.eintrag.offen {{ background: #fff; font-weight: 600; }}
@@ -66,7 +66,7 @@ td.zahl {{ white-space: nowrap; }} td.id {{ font: 12px ui-monospace, monospace; 
 .filter {{ display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; margin: 12px 0; }}
 .filter input[type=number] {{ width: 64px; }} .filter input[type=search] {{ width: 180px; }}
 </style></head>
-<body><main>
+<body data-klick-aus><main>
 <p class="leise">drum_coach · Teil 3 Set · freie Quelle</p>
 <h1>Groove MIDI Dataset — Übersicht</h1>
 <p>{n_beat} Grooves (je die typischste 8-Takt-Phrase) und {len(ks) - n_beat} Fills, alle 4/4-Aufnahmen, die sich
@@ -83,7 +83,7 @@ zwischen den Achteln, Tempo ab 110. Zwischenschläge = Anteil von Kick/Snare, di
 <select id="f-pmax"><option value="5">bis ●●●●●</option><option value="1">bis ●</option><option value="2">bis ●●</option>
 <option value="3">bis ●●●</option><option value="4">bis ●●●●</option></select></label>
 <label>Zwischenschläge ab <input id="f-zw" type="number" placeholder="%"></label>
-<label><input id="f-orig" type="checkbox" checked> nur Grooves mit Original-Aufnahme</label>
+<label><input id="f-orig" type="checkbox" checked> nur mit Original-Aufnahme</label>
 <label><input id="f-suche" type="search" placeholder="Suche (Unterstil, Drummer, ID)"></label>
 <span id="f-anzahl" class="leise"></span>
 </div>
@@ -115,7 +115,7 @@ function filtern() {
     const ok = (!art || f.art === art) && (!stil || f.stil === stil) && f.bpm >= bmin && f.bpm <= bmax
       && f.punkte >= pmin && f.punkte <= pmax && (zw < 0 || f.zw >= zw)
       && (!q || tr.textContent.toLowerCase().includes(q))
-      && (!$('f-orig').checked || f.art !== 'beat' || f.orig);
+      && (!$('f-orig').checked || f.orig);
     tr.hidden = !ok; if (!ok) tr.nextElementSibling.hidden = true; else n++;
   }
   $('f-anzahl').textContent = n + ' von ' + eintraege.length;

@@ -200,7 +200,19 @@ def _takt_muster(schlaege: list[Schlag], start: int) -> tuple:
 PHRASE = 8  # Takte je Groove-Zeile
 
 
-def phrase_aus_beat(schlaege: list[Schlag]) -> int | None:
+def saubere_takte(noten_: list[tuple[float, str, int]]) -> set[int]:
+    """Takt-Nummern (ab 0), in denen höchstens AUSREISSER_ANTEIL der Noten weit neben dem Raster
+    liegen — für lange Aufnahmen, die als Ganzes nicht sauber sind, aber gute Abschnitte haben."""
+    e16 = sum(abs(x - _naechste(x, 0.25)) for x, _, _ in noten_)
+    e3 = sum(abs(x - _naechste(x, 1 / 3)) for x, _, _ in noten_)
+    schritt = 0.25 if e16 <= e3 * 1.15 else 1 / 3
+    je: dict[int, list[float]] = {}
+    for x, _, _ in noten_:
+        je.setdefault(int(_naechste(x, schritt) // 4), []).append(abs(x - _naechste(x, schritt)))
+    return {t for t, f in je.items() if len(f) >= 4 and sum(e > AUSREISSER for e in f) <= AUSREISSER_ANTEIL * len(f)}
+
+
+def phrase_aus_beat(schlaege: list[Schlag], takte: int | None = None, erlaubt: set[int] | None = None) -> int | None:
     """Beginn-Tick der PHRASE-Takt-Phrase, deren Takte im Stück am häufigsten vorkommen."""
     if not schlaege:
         return None
@@ -208,16 +220,19 @@ def phrase_aus_beat(schlaege: list[Schlag]) -> int | None:
     phase = Counter((s.tick % TAKT) // TPQ for s in schlaege if s.spur == 'BD' and s.tick % TPQ == 0)
     p = phase.most_common(1)[0][0] * TPQ if phase else 0
     ende = schlaege[-1].tick
-    starts = list(range(p, ende - PHRASE * TAKT, TAKT))
+    takte = takte or PHRASE
+    starts = list(range(p, ende - takte * TAKT, TAKT))
+    if erlaubt is not None:  # nur Fenster, deren Takte alle sauber sind
+        starts = [s for s in starts if all((s + k * TAKT) // TAKT in erlaubt for k in range(takte))]
     if not starts:
         return None
     zaehl = Counter(_takt_muster(schlaege, s) for s in starts)
 
     def wert(s: int) -> float:
-        takte = [_takt_muster(schlaege, s + k * TAKT) for k in range(PHRASE)]
-        if any(not t for t in takte):
+        takte_ = [_takt_muster(schlaege, s + k * TAKT) for k in range(takte)]
+        if any(not t for t in takte_):
             return -1
-        return sum(zaehl[t] for t in takte) + 0.5 * len(set(takte))  # typisch, aber nicht nur ein Takt
+        return sum(zaehl[t] for t in takte_) + 0.5 * len(set(takte_))  # typisch, aber nicht nur ein Takt
     beste = max(starts[1:] or starts, key=wert)  # der erste Takt ist oft ein Einstieg
     return beste if wert(beste) > 0 else None
 
@@ -228,8 +243,12 @@ GROOVE_GERADE = [('HH', 'R', [0, 12, 24, 36, 48, 60, 72, 84]), ('SN', 'L', [24, 
 GROOVE_SHUFFLE = [('HH', 'R', [0, 16, 24, 40, 48, 64, 72, 88]), ('SN', 'L', [24, 72]), ('BD', 'K', [0, 48])]
 
 
-def fill_zeile(schlaege: list[Schlag]) -> str | None:
-    """Landung = letzter Schlag mit Crash oder Kick auf einer Viertel; davor höchstens ein Takt Fill."""
+def fill_zeile(schlaege: list[Schlag], groove: tuple[list[Schlag], int] | None = None,
+               info: dict | None = None) -> str | None:
+    """Landung = letzter Schlag mit Crash oder Kick auf einer Viertel; davor höchstens ein Takt Fill.
+    Mit [groove] = (Schläge einer Groove-Aufnahme, Phrasenbeginn) kommen die Takte 1–3 und der Anfang
+    von Takt 4 aus dieser Aufnahme, sonst aus einem einfachen Standard-Groove. [info] bekommt die
+    Schnittstellen (beginn_fill, vor, landung) für die Original-Aufnahme."""
     if not schlaege:
         return None
     letzte = max(s.tick for s in schlaege)
@@ -240,23 +259,31 @@ def fill_zeile(schlaege: list[Schlag]) -> str | None:
     if not fill or landung - fill[0].tick > TAKT:
         return None
     beginn_fill = landung - TAKT
-    triolen = sum(1 for s in fill if s.tick % 6) > len(fill) / 3
-    groove = GROOVE_SHUFFLE if triolen else GROOVE_GERADE
     fill_start_rel = min(s.tick for s in fill) - beginn_fill
+    vor = (fill_start_rel // TPQ) * TPQ  # Takt 4: Groove bis zur Viertel vor dem Fill
+    landen = [s for s in schlaege if s.tick == landung]
+    if info is not None:
+        info.update(beginn_fill=beginn_fill, vor=vor, landung=landung)
     out: list[Schlag] = []
-    for takt in range(3):
-        for sp, h, ticks in groove:
-            for t in ticks:
-                if takt == 0 and t == 0 and sp == 'HH':
-                    continue  # Eins von Takt 1 gehört dem Crash
-                out.append(Schlag(takt * TAKT + t, sp, 80, h))
-    # Takt 4: Groove bis zum Fill-Beginn (nur ganze Viertel davor), dann der Fill
-    vor = (fill_start_rel // TPQ) * TPQ
-    for sp, h, ticks in groove:
-        out += [Schlag(3 * TAKT + t, sp, 80, h) for t in ticks if t < vor]
+    if groove is not None:
+        g, p = groove
+        hand_eins = True  # die Eins von Takt 1 gehört der Landung (eigener oder ergänzter Crash)
+        for s in g:
+            rel = s.tick - p
+            if 0 <= rel < 3 * TAKT + vor and not (rel == 0 and hand_eins and s.spur not in FUESSE):
+                out.append(Schlag(rel, s.spur, s.vel, s.hand))
+    else:
+        triolen = sum(1 for s in fill if s.tick % 6) > len(fill) / 3
+        muster = GROOVE_SHUFFLE if triolen else GROOVE_GERADE
+        for takt in range(4):
+            for sp, h, ticks in muster:
+                for t in ticks:
+                    if (takt == 0 and t == 0 and sp == 'HH') or (takt == 3 and t >= vor):
+                        continue  # Eins von Takt 1 gehört dem Crash; Takt 4 nur bis zum Fill
+                    out.append(Schlag(takt * TAKT + t, sp, 80, h))
     out += [Schlag(s.tick - beginn_fill + 3 * TAKT, s.spur, s.vel, s.hand) for s in fill]
-    out += [Schlag(0, 'C1', 115, 'R'), Schlag(0, 'BD', 110, 'K')]
-    # doppelte (Tick, Spur) zusammenfassen; Groove-Hand weicht, wenn der Fill dort schon spielt
+    out += [Schlag(0, s.spur, s.vel, s.hand) for s in landen] or [Schlag(0, 'C1', 115, 'R'), Schlag(0, 'BD', 110, 'K')]
+    # doppelte (Tick, Spur) zusammenfassen; spätere (Fill, Landung) gewinnen
     gesehen: dict[tuple[int, str], Schlag] = {}
     for s in out:
         gesehen[(s.tick, s.spur)] = s
@@ -277,6 +304,10 @@ class Kandidat:
     id: str = ''  # info.csv-id, z. B. drummer1/session1/107
     start: int = 0  # Beat: Tick der Phrase in der Aufnahme
     audio: str = ''  # info.csv audio_filename
+    versatz: float = 0.0  # Fill: Raster-Phase in Vierteln (Datei-Zeit = Tick/24 + versatz)
+    fill_info: dict | None = None  # Fill: beginn_fill, vor, landung (Ticks im Fill)
+    groove_audio: str = ''  # Fill: Groove-Aufnahme derselben Sitzung (Takte 1–3)
+    groove_start: int = 0  # Fill: Phrasenbeginn in der Groove-Aufnahme (Tick)
 
 
 def schwierigkeit(k: Kandidat) -> int:
@@ -309,6 +340,25 @@ def alle(ordner: pathlib.Path, nur_mit_zwischen: bool = False) -> list[Kandidat]
     from sheetlang import check_hands, parse_kit_line
     rows = [r for r in csv.DictReader(open(ordner / 'info.csv')) if r['time_signature'] == '4-4']
     out: list[Kandidat] = []
+    beats: dict[str, tuple[list[Schlag], int] | None] = {}  # midi_filename -> (Schläge, Phrase)
+
+    def groove_von(r) -> tuple[dict, tuple[list[Schlag], int]] | None:
+        """Groove-Aufnahme derselben Sitzung, gleicher Stil und Tempo (die nächste davor zuerst)."""
+        nr = int(r['id'].split('/')[-1])
+        passend = [b for b in rows if b['beat_type'] == 'beat' and b['session'] == r['session']
+                   and b['bpm'] == r['bpm'] and b['style'].split('/')[0] == r['style'].split('/')[0]]
+        passend.sort(key=lambda b: (int(b['id'].split('/')[-1]) > nr, abs(int(b['id'].split('/')[-1]) - nr)))
+        for b in passend:
+            if b['midi_filename'] not in beats:  # 4 saubere Takte genügen (3 Groove + Anfang Takt 4)
+                bn = noten(ordner / b['midi_filename'])
+                bs, _ = quantisiere(bn)
+                bh = haende(bs)
+                bp = phrase_aus_beat(bh, 4, saubere_takte(bn)) if bh else None
+                beats[b['midi_filename']] = (bh, bp) if bp is not None else None
+            if beats[b['midi_filename']]:
+                return b, beats[b['midi_filename']]
+        return None
+
     for r in rows:
         n = noten(ordner / r['midi_filename'])
         if len(n) < 6:
@@ -326,7 +376,9 @@ def alle(ordner: pathlib.Path, nur_mit_zwischen: bool = False) -> list[Kandidat]
             s, f = quantisiere(n, o)
             if f > GRENZE_FEHLER:
                 continue
-            z = fill_zeile(haende(s))
+            gefunden = groove_von(r)
+            info: dict = {}
+            z = fill_zeile(haende(s), gefunden[1] if gefunden else None, info)
             if z is None:
                 continue
         try:
@@ -343,6 +395,10 @@ def alle(ordner: pathlib.Path, nur_mit_zwischen: bool = False) -> list[Kandidat]
         k.audio = r['audio_filename']
         if k.art == 'beat':
             k.start = p
+        else:
+            k.versatz, k.fill_info = o, info
+            if gefunden:
+                k.groove_audio, k.groove_start = gefunden[0]['audio_filename'], gefunden[1][1]
         out.append(k)
     return out
 

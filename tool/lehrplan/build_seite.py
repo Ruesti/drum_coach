@@ -60,6 +60,21 @@ button.laeuft { background: var(--akzent); color: #fff; border-color: var(--akze
 .fortschritt i { position: absolute; left: 0; top: 0; bottom: 0; background: var(--akzent); }
 .fortschritt b { position: absolute; top: 0; bottom: 0; width: 1px; background: #fff; }
 .klein { font-size: 13px; margin-top: 40px; }
+body { padding-bottom: 90px; }
+.leiste { position: fixed; left: 0; right: 0; bottom: 0; display: none; flex-wrap: wrap; gap: 8px 16px; align-items: center;
+  padding: 10px 16px; background: #fff; border-top: 2px solid var(--akzent); box-shadow: 0 -4px 16px rgba(0,0,0,.08);
+  z-index: 10; font-size: 15px; }
+.leiste.an { display: flex; }
+.leiste .l-name { font-weight: 600; max-width: 32ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.leiste .l-regler { width: 220px; vertical-align: middle; accent-color: var(--akzent); }
+.leiste .l-zahl { width: 64px; font-size: 16px; }
+.leiste .l-pult { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 6px 18px; }
+.leiste .l-pult[hidden] { display: none; }
+.l-kanal { display: inline-flex; align-items: center; gap: 6px; }
+.l-kanal input { width: 110px; accent-color: var(--akzent); }
+.l-kanal button { padding: 1px 7px; font-size: 13px; }
+.l-kanal.aus { opacity: .35; }
+.l-kanal button.stumm { background: var(--akzent); color: #fff; border-color: var(--akzent); }
 .einzaehler { grid-column: 3; font: 700 15px ui-monospace, monospace; color: var(--akzent); text-align: center; }
 '''
 
@@ -146,8 +161,7 @@ def _karte(u: Uebung) -> str:
             f'<button data-setze-tempo="{u.tempo_start}" data-uebung="{e(u.id)}">Start</button>'
             f'<button data-setze-tempo="{u.tempo_ziel}" data-uebung="{e(u.id)}">Ziel</button>'
             f'<label><input class="schleife" type="checkbox" data-uebung="{e(u.id)}" checked> Schleife</label>'
-            + (f'<label><input class="original" type="checkbox" data-uebung="{e(u.id)}" checked> Original-Aufnahme '
-               f'({u.aufnahme["bpm"]} BPM)</label>' if u.aufnahme else '')
+            + (f'<span class="leise">🔊 Original-Aufnahme ({u.aufnahme["bpm"]} BPM)</span>' if u.aufnahme else '')
             + '</div>'
             f'{"".join(zeilen)}</article>')
 

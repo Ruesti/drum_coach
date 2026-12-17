@@ -56,7 +56,7 @@ class Seite(unittest.TestCase):
 
     def test_player_js_hat_stop_vor_start(self):
         body = PLAYER_JS.split('function start(')[1]
-        self.assertLess(body.index('stop()'), body.index('schedule'))
+        self.assertLess(body.index('stop()'), body.index('plane()'))
         self.assertIn(PLAYER_JS, self.html)
 
     def test_abbruch_bei_fehlern(self):
@@ -75,9 +75,9 @@ if __name__ == '__main__':
 
 class PlayerBus(unittest.TestCase):
     def test_jede_wiedergabe_hat_eigenen_bus(self):
-        start = PLAYER_JS.split('function start(')[1].split('function schedule')[0]
+        start = PLAYER_JS.split('function start(')[1].split('function folgeAufnahme')[0]
         self.assertIn('bus = ', start)
-        self.assertIn('klick(bus,', start)
+        self.assertIn('gruppen[g]', start)  # Mischpult-Kanäle hängen am Bus der Wiedergabe
 
     def test_stop_schaltet_bus_stumm(self):
         stop = PLAYER_JS.split('function stop(')[1].split('\n  }')[0]
@@ -147,8 +147,10 @@ class Original(unittest.TestCase):
         u = dataclasses.replace(fixtures()[0], aufnahme={'datei': 'gmd-audio/x.ogg', 'bpm': 96})
         html = baue_seite([u])
         self.assertIn('"aufnahme":{"bpm":96,"datei":"gmd-audio/x.ogg"}', html)
-        self.assertIn('class="original"', html)
+        self.assertIn('Original-Aufnahme (96 BPM)', html)
 
     def test_player_spielt_aufnahme(self):
-        self.assertIn('ladeAufnahme', PLAYER_JS)
-        self.assertIn('src.loop', PLAYER_JS)
+        self.assertIn('preservesPitch = true', PLAYER_JS)  # Tempo ohne Tonänderung
+        self.assertIn('playbackRate', PLAYER_JS)
+        for live in ('setzeTempo', 'setzeOriginal', 'setzeKlick', 'setzeLaut'):
+            self.assertIn(live, PLAYER_JS)
