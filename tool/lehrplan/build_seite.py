@@ -104,7 +104,8 @@ def _zeilen_daten(u: Uebung) -> list[tuple[str, dict]]:
     for n, kl in enumerate(u.kitlines, 1):
         evs = [[e.tick, e.spur, int(e.akzent), int(e.ghost), e.vorschlaege] for e in ereignisse(kl)]
         out.append((f'{u.id}:{n}', {'takte': kl.bars, 'ereignisse': evs, 'klick': u.klick.schlaege(kl.bars),
-                                     'abc': KIT_ABC_HEADER + umbrechen(kit_line_to_abc(kl))}))
+                                     'abc': KIT_ABC_HEADER + umbrechen(kit_line_to_abc(kl)),
+                                     **({'aufnahme': u.aufnahme} if u.aufnahme else {})}))
     return out
 
 
@@ -144,7 +145,10 @@ def _karte(u: Uebung) -> str:
             f'data-uebung="{e(u.id)}" value="{u.tempo_start}"> BPM '
             f'<button data-setze-tempo="{u.tempo_start}" data-uebung="{e(u.id)}">Start</button>'
             f'<button data-setze-tempo="{u.tempo_ziel}" data-uebung="{e(u.id)}">Ziel</button>'
-            f'<label><input class="schleife" type="checkbox" data-uebung="{e(u.id)}" checked> Schleife</label></div>'
+            f'<label><input class="schleife" type="checkbox" data-uebung="{e(u.id)}" checked> Schleife</label>'
+            + (f'<label><input class="original" type="checkbox" data-uebung="{e(u.id)}" checked> Original-Aufnahme '
+               f'({u.aufnahme["bpm"]} BPM)</label>' if u.aufnahme else '')
+            + '</div>'
             f'{"".join(zeilen)}</article>')
 
 

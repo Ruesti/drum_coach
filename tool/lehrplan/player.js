@@ -82,14 +82,25 @@
     return (probenLaden = Promise.all(jobs));
   }
   const ERSATZ = { F2: ['F1', 0.85] }; // zweite Stand-Tom = tiefer gestimmte erste
+  // Mischung (Uli, 17.12.: „Becken viel zu laut, Kick hört man fast nicht“): Kick vorn, Becken zurück.
+  // Laptop-Lautsprecher verlieren den Kick-Bass (~7 dB), daher der kräftige Zuschlag.
+  const MISCHUNG = { BD: 2.2, SN: 1.0, SR: 1.0, T1: 1.1, T2: 1.1, F1: 1.1, F2: 1.1,
+                     HH: 0.7, HO: 0.55, HP: 0.7, RD: 0.45, RB: 0.5, C1: 0.5, C2: 0.5, CH: 0.45 };
+  const AUSKLANG = { RD: 1, RB: 1, C1: 1, C2: 1, CH: 1 }; // neuer Schlag dämpft den Nachhall des vorigen
+  const letzter = {};
   function probe(out, t, sp, stufe, gain) {
     const [q, rate] = ERSATZ[sp] || [sp, 1];
     const l = PROBEN[q];
     const buf = l && (l[stufe] || l[1] || l[2] || l[0]);
     if (!buf) return false;
     const src = ctx.createBufferSource(), g = ctx.createGain();
-    src.buffer = buf; src.playbackRate.value = rate; g.gain.value = gain;
+    src.buffer = buf; src.playbackRate.value = rate; g.gain.value = gain * (MISCHUNG[sp] || 1);
     src.connect(g); g.connect(out); src.start(t);
+    if (AUSKLANG[sp]) {
+      const v = letzter[sp];
+      if (v && v.ctx === out) v.g.gain.setTargetAtTime(0, t, 0.12);
+      letzter[sp] = { g, ctx: out };
+    }
     if (sp === 'HH' || sp === 'HP') { // Hi-Hat schließt: offener Klang bricht ab
       if (offeneHH) offeneHH.gain.setTargetAtTime(0, t, 0.015);
       offeneHH = null;
@@ -114,6 +125,17 @@
     const f = document.querySelector(`input.tempo[data-uebung="${uebung}"]`);
     const b = parseInt(f && f.value, 10);
     return b >= 20 && b <= 300 ? b : 80;
+  }
+  function original(uebung) {
+    const f = document.querySelector(`input.original[data-uebung="${uebung}"]`);
+    return !!f && f.checked;
+  }
+  const AUFNAHMEN = new Map(); // datei -> Promise<AudioBuffer>
+  function ladeAufnahme(datei) {
+    if (!AUFNAHMEN.has(datei))
+      AUFNAHMEN.set(datei, fetch(datei).then(r => { if (!r.ok) throw new Error(datei + ': ' + r.status); return r.arrayBuffer(); })
+        .then(b => ctx.decodeAudioData(b)));
+    return AUFNAHMEN.get(datei);
   }
   function schleife(uebung) {
     const f = document.querySelector(`input.schleife[data-uebung="${uebung}"]`);
@@ -151,15 +173,31 @@
     const uebung = key.split(':')[0];
     const a = audio();
     await ladeProben(); // nur beim ersten Mal spürbar
+    // Original-Aufnahme: festes Tempo der Aufnahme, die Samples schweigen
+    const orig = d.aufnahme && original(uebung);
+    let aufnahme = null;
+    if (orig) {
+      const feld = document.querySelector(`input.tempo[data-uebung="${uebung}"]`);
+      if (feld) feld.value = d.aufnahme.bpm;
+      try { aufnahme = await ladeAufnahme(d.aufnahme.datei); } catch (e) { aufnahme = null; }
+    }
     if (mein !== startNr) return; // inzwischen gestoppt oder neu gestartet
     bus = a.createGain();
     bus.gain.value = 1.6;
     bus.connect(limiter);
     const out = bus;
     const liste = durchlauf(d);
-    let bpm = tempoVon(uebung);
+    let bpm = aufnahme ? d.aufnahme.bpm : tempoVon(uebung);
     let tick = 60 / bpm / 24;
     let beginn = a.currentTime + 0.1 + 4 * 24 * tick; // nach 4 Klicks Einzähler
+    if (aufnahme) { // ein Durchlauf = die geschnittene Phrase, nahtlos in Schleife
+      const src = a.createBufferSource(), g = a.createGain();
+      src.buffer = aufnahme; g.gain.value = 0.9;
+      const dauer = d.takte * TAKT * tick;
+      src.loop = schleife(uebung); src.loopStart = 0; src.loopEnd = Math.min(dauer, aufnahme.duration);
+      src.connect(g); g.connect(bus); src.start(beginn, 0);
+      if (!src.loop) src.stop(beginn + dauer);
+    }
     for (let i = 0; i < 4; i++) klick(bus, a.currentTime + 0.1 + i * 24 * tick, i === 0);
     let i = 0;
     cur = { knopf, key, takte: d.takte, beginn, tick, vorher: null };
@@ -173,13 +211,13 @@
           if (!schleife(uebung)) { if (a.currentTime > ende) stop(); return; }
           cur.vorher = { beginn, tick };
           beginn = ende; i = 0;
-          bpm = tempoVon(uebung); tick = 60 / bpm / 24;
+          if (!aufnahme) { bpm = tempoVon(uebung); tick = 60 / bpm / 24; }
           cur.beginn = beginn; cur.tick = tick;
         }
         const [z, art, x] = liste[i];
         const t = beginn + z * tick;
         if (t > bis) return;
-        if (art === 'k') klick(out, t, x); else spiele(out, t, x);
+        if (art === 'k') klick(out, t, x); else if (!aufnahme) spiele(out, t, x);
         i++;
       }
     }

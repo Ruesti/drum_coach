@@ -18,7 +18,7 @@ from . import gmd
 ARTEN = {'beat': 'Groove', 'fill': 'Fill'}
 
 
-def _uebung(k: gmd.Kandidat) -> Uebung:
+def _uebung(k: gmd.Kandidat, audio_ordner: pathlib.Path | None = None) -> Uebung:
     bereich = 'groove' if k.art == 'beat' else 'fill'
     name = 'gmd_' + k.id.replace('drummer', 'd').replace('session', 's').replace('eval_s', 'e').replace('/', '_')
     stil = k.stil.replace('/', ' · ')
@@ -27,16 +27,19 @@ def _uebung(k: gmd.Kandidat) -> Uebung:
     hinweis = (f'{k.drummer} spielt {stil} bei {k.bpm} BPM — aus der Aufnahme gerundet '
                f'(Abweichung {k.fehler * 100:.0f} % einer Viertel). Datei: {k.datei}')
     titel = f'{stil.title()} {ARTEN[k.art].lower()} ({k.drummer})'.encode('ascii', 'ignore').decode()
+    aufnahme = None
+    if audio_ordner is not None and k.art == 'beat' and (audio_ordner / f'{name}.ogg').exists():
+        aufnahme = {'datei': f'{audio_ordner.name}/{name}.ogg', 'bpm': k.bpm}
     return Uebung(f'{bereich}.{gmd.schwierigkeit(k)}.{name}', bereich, gmd.schwierigkeit(k), titel, hinweis,
-                  (k.zeile,), start, ziel)
+                  (k.zeile,), start, ziel, aufnahme=aufnahme)
 
 
-def baue(ks: list[gmd.Kandidat]) -> str:
+def baue(ks: list[gmd.Kandidat], audio_ordner: pathlib.Path | None = None) -> str:
     e = html.escape
     zeilen = []
     stile = sorted({k.stil.split('/')[0] for k in ks})
     for k in ks:
-        u = _uebung(k)
+        u = _uebung(k, audio_ordner)
         haupt, _, unter = k.stil.partition('/')
         z = u.zwischenanteil
         punkte = gmd.schwierigkeit_punkte(k)
@@ -144,7 +147,8 @@ filtern();
 def main(argv: list[str]) -> int:
     ks = gmd.alle(pathlib.Path(argv[0]))
     ks.sort(key=lambda k: (k.art, gmd.schwierigkeit_punkte(k), k.fehler))  # einfachste und sauberste zuerst
-    pathlib.Path(argv[1]).write_text(baue(ks), encoding='utf-8')
+    aus = pathlib.Path(argv[1])
+    aus.write_text(baue(ks, aus.parent / 'gmd-audio'), encoding='utf-8')
     print(f'{argv[1]}: {sum(k.art == "beat" for k in ks)} Grooves, {sum(k.art == "fill" for k in ks)} Fills, '
           f'{pathlib.Path(argv[1]).stat().st_size // 1024} KB')
     return 0

@@ -139,3 +139,16 @@ class Umbruch(unittest.TestCase):
 
     def test_player_cursor_kennt_notenzeilen(self):
         self.assertIn('reihen', PLAYER_JS)
+
+
+class Original(unittest.TestCase):
+    def test_aufnahme_in_zeilendaten_und_schalter(self):
+        import dataclasses
+        u = dataclasses.replace(fixtures()[0], aufnahme={'datei': 'gmd-audio/x.ogg', 'bpm': 96})
+        html = baue_seite([u])
+        self.assertIn('"aufnahme":{"bpm":96,"datei":"gmd-audio/x.ogg"}', html)
+        self.assertIn('class="original"', html)
+
+    def test_player_spielt_aufnahme(self):
+        self.assertIn('ladeAufnahme', PLAYER_JS)
+        self.assertIn('src.loop', PLAYER_JS)

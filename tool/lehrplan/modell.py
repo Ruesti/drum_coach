@@ -82,6 +82,7 @@ class Uebung:
     pruefung: bool = False
     klingt_wie: str | None = None
     app_id: str | None = None
+    aufnahme: dict | None = None  # {'datei': Pfad zur Original-Aufnahme (ogg), 'bpm': deren Tempo}
 
     @property
     def kitlines(self) -> list[KitLine]:

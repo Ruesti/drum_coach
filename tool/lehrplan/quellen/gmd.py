@@ -275,6 +275,8 @@ class Kandidat:
     zeile: str
     fehler: float
     id: str = ''  # info.csv-id, z. B. drummer1/session1/107
+    start: int = 0  # Beat: Tick der Phrase in der Aufnahme
+    audio: str = ''  # info.csv audio_filename
 
 
 def schwierigkeit(k: Kandidat) -> int:
@@ -338,6 +340,9 @@ def alle(ordner: pathlib.Path, nur_mit_zwischen: bool = False) -> list[Kandidat]
             if zw is None or zw < 0.25:
                 continue
         k.id = r['id']
+        k.audio = r['audio_filename']
+        if k.art == 'beat':
+            k.start = p
         out.append(k)
     return out
 
