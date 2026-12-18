@@ -30,7 +30,7 @@ def _klaenge_json() -> str:
 ABCJS = 'https://cdnjs.cloudflare.com/ajax/libs/abcjs/6.4.4/abcjs-basic-min.js'
 
 STYLE = '''
-:root { --ink:#1c1b19; --leise:#6b675f; --papier:#faf8f3; --linie:#e4dfd4; --akzent:#d9531e; --gut:#2f7d4f; }
+:root { color-scheme: only light; --ink:#1c1b19; --leise:#6b675f; --papier:#faf8f3; --linie:#e4dfd4; --akzent:#d9531e; --gut:#2f7d4f; }
 * { box-sizing: border-box; }
 body { margin:0; background:var(--papier); color:var(--ink); font:16px/1.5 system-ui, sans-serif; }
 main { max-width: 1000px; margin: 0 auto; padding: 24px 20px 80px; }
@@ -51,7 +51,7 @@ button { font-size: 15px; padding: 4px 12px; border-radius: 6px; border: 1px sol
 button.laeuft { background: var(--akzent); color: #fff; border-color: var(--akzent); }
 .zeile { display: grid; grid-template-columns: 36px 1fr auto; gap: 8px; align-items: start;
   border-top: 1px solid var(--linie); padding-top: 6px; margin-top: 6px; }
-.nr { font: 700 18px ui-monospace, monospace; padding-top: 18px; } .noten { min-width: 0; position: relative; }
+.nr { font: 700 18px ui-monospace, monospace; padding-top: 18px; } .noten { min-width: 0; position: relative; background: #fff; color: #000; }
 .cursor { position: absolute; top: 0; height: 100%; width: 3px; margin-left: -1px; background: var(--akzent);
   opacity: .75; border-radius: 2px; pointer-events: none; }
 .fortschritt { grid-column: 2; height: 6px; background: var(--linie); border-radius: 3px; position: relative;
@@ -188,7 +188,7 @@ def baue_seite(uebungen: list[Uebung]) -> str:
             abschnitte.append(f'<section id="b-{b}"><h2>{e(name)}</h2>{karten}</section>')
     ziele = ''.join(f'<li><b>Stufe {s}</b> — {e(t)}</li>' for s, t in STUFEN.items())
     return f'''<!DOCTYPE html>
-<html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="only light">
 <title>DrumCoach · Set-Lehrplan · Kuration</title><style>{STYLE}</style></head>
 <body><main>
 <p class="leise">drum_coach · Teil 3 Set · Lehrplan zur Kuration</p>

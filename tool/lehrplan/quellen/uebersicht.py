@@ -55,7 +55,7 @@ def baue(ks: list[gmd.Kandidat], audio_ordner: pathlib.Path | None = None) -> st
     optionen = ''.join(f'<option>{e(s)}</option>' for s in stile)
     n_beat = sum(k.art == 'beat' for k in ks)
     return f'''<!DOCTYPE html>
-<html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="only light">
 <title>DrumCoach · Groove MIDI Dataset · Übersicht</title><style>{STYLE}
 table.liste {{ border-collapse: collapse; width: 100%; font-size: 14px; }}
 table.liste th {{ text-align: left; position: sticky; top: 0; z-index: 2; background: var(--papier); border-bottom: 2px solid var(--ink);

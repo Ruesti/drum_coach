@@ -154,3 +154,10 @@ class Original(unittest.TestCase):
         self.assertIn('playbackRate', PLAYER_JS)
         for live in ('setzeTempo', 'setzeOriginal', 'setzeKlick', 'setzeLaut'):
             self.assertIn(live, PLAYER_JS)
+
+
+class NurHell(unittest.TestCase):
+    def test_seite_lehnt_erzwungenen_dunkelmodus_ab(self):
+        html = baue_seite(fixtures())
+        self.assertIn('<meta name="color-scheme" content="only light">', html)
+        self.assertIn('color-scheme: only light', html)
