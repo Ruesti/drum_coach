@@ -1,0 +1,184 @@
+{
+ "BD": [
+  {
+   "schlag": 4,
+   "nah_db": -22.5
+  },
+  {
+   "schlag": 14,
+   "nah_db": -9.3
+  },
+  {
+   "schlag": 23,
+   "nah_db": -2.7
+  }
+ ],
+ "SN": [
+  {
+   "schlag": 8,
+   "nah_db": -20.0
+  },
+  {
+   "schlag": 29,
+   "nah_db": -7.1
+  },
+  {
+   "schlag": 44,
+   "nah_db": -2.5
+  }
+ ],
+ "SR": [
+  {
+   "schlag": 2,
+   "nah_db": -33.1
+  },
+  {
+   "schlag": 6,
+   "nah_db": -24.0
+  },
+  {
+   "schlag": 10,
+   "nah_db": -19.8
+  }
+ ],
+ "HH": [
+  {
+   "schlag": 3,
+   "nah_db": -32.9
+  },
+  {
+   "schlag": 11,
+   "nah_db": -21.0
+  },
+  {
+   "schlag": 18,
+   "nah_db": -14.3
+  }
+ ],
+ "HO": [
+  {
+   "schlag": 3,
+   "nah_db": -30.2
+  },
+  {
+   "schlag": 8,
+   "nah_db": -17.0
+  },
+  {
+   "schlag": 14,
+   "nah_db": -8.0
+  }
+ ],
+ "HP": [
+  {
+   "schlag": 4,
+   "nah_db": -30.8
+  },
+  {
+   "schlag": 2,
+   "nah_db": -24.5
+  },
+  {
+   "schlag": 6,
+   "nah_db": -21.7
+  }
+ ],
+ "T1": [
+  {
+   "schlag": 4,
+   "nah_db": -24.4
+  },
+  {
+   "schlag": 14,
+   "nah_db": -11.3
+  },
+  {
+   "schlag": 21,
+   "nah_db": -2.1
+  }
+ ],
+ "T2": [
+  {
+   "schlag": 3,
+   "nah_db": -16.9
+  },
+  {
+   "schlag": 10,
+   "nah_db": -4.3
+  },
+  {
+   "schlag": 17,
+   "nah_db": -0.0
+  }
+ ],
+ "F1": [
+  {
+   "schlag": 3,
+   "nah_db": -17.5
+  },
+  {
+   "schlag": 10,
+   "nah_db": -5.1
+  },
+  {
+   "schlag": 17,
+   "nah_db": -0.0
+  }
+ ],
+ "C1": [
+  {
+   "schlag": 2,
+   "nah_db": -26.7
+  },
+  {
+   "schlag": 5,
+   "nah_db": -17.5
+  },
+  {
+   "schlag": 8,
+   "nah_db": -14.6
+  }
+ ],
+ "C2": [
+  {
+   "schlag": 3,
+   "nah_db": -32.7
+  },
+  {
+   "schlag": 7,
+   "nah_db": -19.5
+  },
+  {
+   "schlag": 9,
+   "nah_db": -13.1
+  }
+ ],
+ "RD": [
+  {
+   "schlag": 2,
+   "nah_db": -29.7
+  },
+  {
+   "schlag": 6,
+   "nah_db": -21.3
+  },
+  {
+   "schlag": 11,
+   "nah_db": -15.9
+  }
+ ],
+ "RB": [
+  {
+   "schlag": 2,
+   "nah_db": -25.3
+  },
+  {
+   "schlag": 6,
+   "nah_db": -15.1
+  },
+  {
+   "schlag": 10,
+   "nah_db": -7.9
+  }
+ ]
+}
