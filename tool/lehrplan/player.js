@@ -12,7 +12,10 @@
   const VORLAUF = 0.12; // s, so weit im Voraus wird eingeplant
   const MIN_RATE = 0.5; // Original: langsamste Wiedergabe (tonhöhentreu)
   let ctx = null, noise = null, timer = null, cur = null, bus = null, limiter = null, startNr = 0;
-  const PROBEN = {}; // stimme -> [leise, mittel, laut] AudioBuffer (aus <script id="klaenge">)
+  const PROBEN = {}; // set -> stimme -> [leise, mittel, laut] AudioBuffer (aus <script id="klaenge">)
+  const SETS = { muldjord: 'Tama Superstar', drs: 'DRS (Paiste-Becken)' };
+  // Pegelausgleich je Set (DRS: Kick, Stand-Tom und Crash leiser aufgenommen, gemessen 18.12.)
+  const SET_PEGEL = { drs: { BD: 1.7, F1: 1.9, F2: 1.9, C1: 2.4, C2: 2.4, HO: 1.4, SN: 1.2, SR: 1.3 } };
   let probenLaden = null, offeneHH = null;
 
   // ── Einstellungen (bleiben im Browser gespeichert) ──
@@ -21,7 +24,7 @@
   const GRUPPE = { BD: 'kick', SN: 'snare', SR: 'snare', HH: 'hihat', HO: 'hihat', HP: 'hihat',
                    T1: 'toms', T2: 'toms', F1: 'toms', F2: 'toms', C1: 'becken', C2: 'becken', CH: 'becken',
                    SP: 'becken', RD: 'becken', RB: 'becken' };
-  const einst = { klick: !document.body.hasAttribute('data-klick-aus'), original: true,
+  const einst = { klick: !document.body.hasAttribute('data-klick-aus'), original: true, set: 'muldjord',
                   laut: Object.fromEntries(Object.keys(GRUPPEN).map(g => [g, 1])), stumm: {} };
   try { Object.assign(einst, JSON.parse(localStorage.getItem('lehrplan-player') || '{}')); } catch (e) { /* ohne Speicher */ }
   function merke() { try { localStorage.setItem('lehrplan-player', JSON.stringify(einst)); } catch (e) { /* egal */ } }
@@ -90,13 +93,16 @@
     const el = document.getElementById('klaenge');
     if (!el) return (probenLaden = Promise.resolve());
     const jobs = [];
-    for (const [st, liste] of Object.entries(JSON.parse(el.textContent))) {
-      PROBEN[st] = [null, null, null];
-      liste.forEach((b64, i) => {
-        if (!b64) return;
-        const bytes = Uint8Array.from(atob(b64), c => c.charCodeAt(0));
-        jobs.push(ctx.decodeAudioData(bytes.buffer).then(b => { PROBEN[st][i] = b; }, () => {}));
-      });
+    for (const [set, stimmen] of Object.entries(JSON.parse(el.textContent))) {
+      PROBEN[set] = {};
+      for (const [st, liste] of Object.entries(stimmen)) {
+        PROBEN[set][st] = [null, null, null];
+        liste.forEach((b64, i) => {
+          if (!b64) return;
+          const bytes = Uint8Array.from(atob(b64), c => c.charCodeAt(0));
+          jobs.push(ctx.decodeAudioData(bytes.buffer).then(b => { PROBEN[set][st][i] = b; }, () => {}));
+        });
+      }
     }
     return (probenLaden = Promise.all(jobs));
   }
@@ -109,11 +115,13 @@
   function ziel(sp) { return (cur && cur.gruppen[GRUPPE[sp] || 'snare']) || bus; }
   function probe(t, sp, stufe, gain) {
     const [q, rate] = ERSATZ[sp] || [sp, 1];
-    const l = PROBEN[q];
+    const set = PROBEN[einst.set] ? einst.set : 'muldjord';
+    const l = (PROBEN[set] || {})[q] || (PROBEN.muldjord || {})[q]; // fehlt die Stimme im Set: aus dem ersten
     const buf = l && (l[stufe] || l[1] || l[2] || l[0]);
     if (!buf) return false;
     const src = ctx.createBufferSource(), g = ctx.createGain();
-    src.buffer = buf; src.playbackRate.value = rate; g.gain.value = gain * (MISCHUNG[sp] || 1);
+    const ausgleich = ((SET_PEGEL[set] || {})[q]) || 1;
+    src.buffer = buf; src.playbackRate.value = rate; g.gain.value = gain * (MISCHUNG[sp] || 1) * ausgleich;
     src.connect(g); g.connect(ziel(sp)); src.start(t);
     if (AUSKLANG[sp]) {
       const v = letzter[sp];
@@ -295,6 +303,7 @@
     leiste();
   }
   function setzeKlick(an) { einst.klick = an; merke(); leiste(); }
+  function setzeSet(set) { if (SETS[set]) { einst.set = set; merke(); } leiste(); } // wirkt ab dem nächsten Schlag
   function setzeLaut(g, v, stumm) {
     if (v !== undefined) einst.laut[g] = v;
     if (stumm !== undefined) einst.stumm[g] = stumm;
@@ -316,6 +325,8 @@
       <label><input type="checkbox" class="l-klick"> Klick</label>
       <span class="l-quelle"><label><input type="radio" name="l-quelle" value="orig"> Original</label>
         <label><input type="radio" name="l-quelle" value="samples"> Samples</label></span>
+      <label class="l-setwahl">Set <select class="l-set">${Object.entries(SETS).map(([k, n]) =>
+        `<option value="${k}">${n}</option>`).join('')}</select></label>
       <button class="l-pultknopf" title="Lautstärke je Instrument">Mischpult ▾</button>
       <div class="l-pult" hidden></div>`;
     document.body.appendChild(leisteEl);
@@ -327,6 +338,7 @@
     regler.addEventListener('input', () => setzeTempo(+regler.value));
     zahl.addEventListener('change', () => setzeTempo(+zahl.value));
     leisteEl.querySelector('.l-klick').addEventListener('change', ev => setzeKlick(ev.target.checked));
+    leisteEl.querySelector('.l-set').addEventListener('change', ev => setzeSet(ev.target.value));
     for (const r of leisteEl.querySelectorAll('input[name="l-quelle"]'))
       r.addEventListener('change', () => setzeOriginal(r.value === 'orig' && r.checked));
     leisteEl.querySelector('.l-pultknopf').addEventListener('click', () => { pultOffen = !pultOffen; leiste(); });
@@ -346,6 +358,8 @@
     if (document.activeElement !== zahl) zahl.value = Math.round(c.bpm);
     leisteEl.querySelector('.l-orig').textContent = c.d.aufnahme ? `(Aufnahme: ${c.d.aufnahme.bpm})` : '';
     leisteEl.querySelector('.l-klick').checked = einst.klick;
+    leisteEl.querySelector('.l-set').value = einst.set;
+    leisteEl.querySelector('.l-setwahl').classList.toggle('aus', originalAn(c));
     const q = leisteEl.querySelector('.l-quelle');
     q.hidden = !c.d.aufnahme;
     for (const r of q.querySelectorAll('input')) r.checked = (r.value === 'orig') === einst.original;
@@ -432,8 +446,8 @@
     const f = ev.target;
     if (cur && f.matches && f.matches('input.tempo') && f.dataset.uebung === cur.uebung) setzeTempo(+f.value);
   });
-  const geladen = () => Object.values(PROBEN).flat().filter(Boolean).length;
+  const geladen = () => Object.values(PROBEN).flatMap(s => Object.values(s)).flat().filter(Boolean).length;
   const zustand = () => cur && { pos: posBei(cur, ctx.currentTime), bpm: cur.bpm, original: originalAn(cur) && !!cur.el,
                                  elZeit: cur.el ? cur.el.currentTime : null, elRate: cur.el ? cur.el.playbackRate : null };
-  window.LehrplanPlayer = { start, stop, geladen, setzeTempo, setzeOriginal, setzeKlick, setzeLaut, zustand };
+  window.LehrplanPlayer = { start, stop, geladen, setzeTempo, setzeOriginal, setzeKlick, setzeLaut, setzeSet, zustand };
 })();

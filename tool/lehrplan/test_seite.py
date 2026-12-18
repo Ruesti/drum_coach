@@ -104,13 +104,17 @@ class Klaenge(unittest.TestCase):
         m = re.search(r'<script type="application/json" id="klaenge">(.*?)</script>', html, re.S)
         self.assertIsNotNone(m)
         daten = json.loads(m.group(1))
-        for stimme in ('BD', 'SN', 'HH', 'HO', 'T1', 'T2', 'F1', 'C1', 'C2', 'RD', 'RB', 'CH'):
-            self.assertEqual(len(daten[stimme]), 3, stimme)
-            self.assertTrue(all(len(s) > 1000 for s in daten[stimme]), stimme)
+        self.assertEqual(set(daten), {'muldjord', 'drs'})
+        for kit, stimmen in (('muldjord', ('BD', 'SN', 'HH', 'HO', 'T1', 'T2', 'F1', 'C1', 'C2', 'RD', 'RB', 'CH')),
+                             ('drs', ('BD', 'SN', 'SR', 'HH', 'HO', 'HP', 'T1', 'T2', 'F1', 'C1', 'C2', 'RD', 'RB'))):
+            for stimme in stimmen:
+                self.assertEqual(len(daten[kit][stimme]), 3, (kit, stimme))
+                self.assertTrue(all(len(s) > 1000 for s in daten[kit][stimme]), (kit, stimme))
 
     def test_namensnennung_auf_seite(self):
         html = baue_seite(fixtures())
         self.assertIn('MuldjordKit', html)
+        self.assertIn('DRSKit', html)
         self.assertIn('CC BY 4.0', html)
 
     def test_player_dekodiert_samples_mit_synth_als_ersatz(self):

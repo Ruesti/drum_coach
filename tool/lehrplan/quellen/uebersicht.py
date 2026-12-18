@@ -91,7 +91,8 @@ zwischen den Achteln, Tempo ab 110. Zwischenschläge = Anteil von Kick/Snare, di
 <th data-s="bpm">BPM</th><th data-s="punkte">Schwierigkeit</th><th data-s="zw">Zwischen</th><th>ID</th></tr></thead>
 <tbody>{"".join(zeilen)}</tbody></table>
 {build_seite._gmd_nachweis([Uebung('x.1.gmd', 'fill', 1, 'T', 'H.', (), 1, 1)])}
-<p class="leise klein">Klänge: MuldjordKit von Lars Muldjord (SFZ-Fassung: kinwie), CC BY 4.0.</p>
+<p class="leise klein">Sample-Klänge: MuldjordKit (Lars Muldjord) und DRSKit (DrumGizmo-Team, Jes Eiler / DRSDrums),
+SFZ-Fassungen von kinwie, CC BY 4.0.</p>
 </main>
 <script type="application/json" id="klaenge">{_klaenge_json()}</script>
 <script src="{ABCJS}"></script>

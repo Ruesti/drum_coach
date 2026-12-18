@@ -21,11 +21,11 @@ KLANG_ORDNER = pathlib.Path(__file__).parent / 'klaenge'
 
 
 def _klaenge_json() -> str:
-    """Alle Samples (klaenge/<stimme>_<stufe>.ogg) als {stimme: [leise, mittel, laut]} in Base64."""
-    d: dict[str, list[str]] = {}
-    for f in sorted(KLANG_ORDNER.glob('*_[0-2].ogg')):
+    """Alle Sets (klaenge/<set>/<stimme>_<stufe>.ogg) als {set: {stimme: [leise, mittel, laut]}} in Base64."""
+    d: dict[str, dict[str, list[str]]] = {}
+    for f in sorted(KLANG_ORDNER.glob('*/*_[0-2].ogg')):
         stimme, stufe = f.stem.rsplit('_', 1)
-        d.setdefault(stimme, [''] * 3)[int(stufe)] = base64.b64encode(f.read_bytes()).decode('ascii')
+        d.setdefault(f.parent.name, {}).setdefault(stimme, [''] * 3)[int(stufe)] = base64.b64encode(f.read_bytes()).decode('ascii')
     return json.dumps(d, separators=(',', ':'))
 ABCJS = 'https://cdnjs.cloudflare.com/ajax/libs/abcjs/6.4.4/abcjs-basic-min.js'
 
@@ -73,7 +73,7 @@ body { padding-bottom: 90px; }
 .l-kanal { display: inline-flex; align-items: center; gap: 6px; }
 .l-kanal input { width: 110px; accent-color: var(--akzent); }
 .l-kanal button { padding: 1px 7px; font-size: 13px; }
-.l-kanal.aus { opacity: .35; }
+.l-kanal.aus, .l-setwahl.aus { opacity: .35; }
 .l-kanal button.stumm { background: var(--akzent); color: #fff; border-color: var(--akzent); }
 .einzaehler { grid-column: 3; font: 700 15px ui-monospace, monospace; color: var(--akzent); text-align: center; }
 '''
@@ -199,9 +199,10 @@ oder „passt", „raus", „fehlt: …".</p>
 <ol class="ziele">{ziele}</ol>
 <table class="raster"><tr><th>Bereich</th>{kopf}</tr>{"".join(raster)}</table>
 {"".join(abschnitte)}
-<p class="leise klein">Klänge: <a href="https://github.com/sfzinstruments/DrumGizmo.MuldjordKit">MuldjordKit</a>
-von Lars Muldjord (SFZ-Fassung: kinwie), Lizenz <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>;
-ausgewählt, gemischt und gekürzt. Ohne Sample (Hi-Hat-Fuß, Rim, Splash) klingt ein Synthesizer.</p>
+<p class="leise klein">Klänge: Set „Tama Superstar“ = <a href="https://github.com/sfzinstruments/DrumGizmo.MuldjordKit">MuldjordKit</a>
+von Lars Muldjord; Set „DRS“ = <a href="https://github.com/sfzinstruments/DrumGizmo.DRSKit">DRSKit</a> vom DrumGizmo-Team
+und Jes Eiler (DRSDrums); beide SFZ-Fassung von kinwie, Lizenz <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>;
+ausgewählt, gemischt und gekürzt. Ohne Sample (etwa Splash) klingt ein Synthesizer.</p>
 {_gmd_nachweis(uebungen)}
 </main>
 <script type="application/json" id="klaenge">{_klaenge_json()}</script>

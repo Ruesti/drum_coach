@@ -1,12 +1,17 @@
-"""Baut die Schlagzeugklänge der Kurationsseite aus dem MuldjordKit (CC-BY 4.0, Lars Muldjord).
+"""Baut die Schlagzeugklänge der Lehrplan-Seiten aus freien Multisample-Sets (beide CC BY 4.0).
 
-Quelle: https://github.com/sfzinstruments/DrumGizmo.MuldjordKit (SFZ-Fassung von kinwie).
-Je Instrument werden die Nahmikrofon-Spuren aller Schläge geladen und nach Spitzenpegel
-sortiert; drei Schläge (leise / mittel / laut) werden aus allen Mikrofonen zu Mono gemischt,
-am Anschlag beschnitten, gekürzt, gemeinsam normalisiert und als Opus gespeichert.
+Sets (SFZ-Fassungen von kinwie bei sfzinstruments):
+  muldjord — MuldjordKit von Lars Muldjord (Tama Superstar):
+             https://github.com/sfzinstruments/DrumGizmo.MuldjordKit
+  drs      — DRSKit vom DrumGizmo-Team und Jes Eiler (DRSDrums, Paiste-Becken):
+             https://github.com/sfzinstruments/DrumGizmo.DRSKit
 
-Aufruf: python3 bau_klaenge.py <cache-verzeichnis>
-Ergebnis: klaenge/<stimme>_<stufe>.ogg (stufe 0 leise, 1 mittel, 2 laut) — wird committet.
+Je Instrument werden die Nahmikrofon-Spuren aller Schläge geladen und nach Spitzenpegel sortiert;
+drei Schläge (leise / mittel / laut) werden aus allen Mikrofonen zu Mono gemischt, am Anschlag
+beschnitten, gekürzt, gemeinsam normalisiert und als Opus gespeichert.
+
+Aufruf: python3 bau_klaenge.py <kit> <cache-verzeichnis>
+Ergebnis: klaenge/<kit>/<stimme>_<stufe>.ogg (stufe 0 leise, 1 mittel, 2 laut) — wird committet.
 Braucht ffmpeg mit libopus und Netz.
 """
 from __future__ import annotations
@@ -19,39 +24,49 @@ import sys
 import urllib.parse
 import urllib.request
 
-REPO = 'sfzinstruments/DrumGizmo.MuldjordKit'
-ROH = f'https://raw.githubusercontent.com/{REPO}/master/DrumGizmo/MuldjordKit/Samples/'
 HIER = pathlib.Path(__file__).parent
 
-# Stimme der Notenschrift -> (Instrument-Ordner, Nahmikrofon, Länge in s)
-STIMMEN = {
-    'BD': ('KdrumL', 'KdrumL', 0.9),
-    'SN': ('Snare', 'Snare_top', 0.7),
-    'HH': ('HihatClosed', 'Hihat', 0.35),
-    'HO': ('HihatOpen', 'Hihat', 1.4),
-    'T1': ('Tom1', 'Tom1', 1.2),
-    'T2': ('Tom2', 'Tom2', 1.2),
-    'F1': ('Tom4', 'Tom4', 1.5),
-    'C1': ('CrashL', 'OHL', 2.6),
-    'C2': ('CrashR', 'OHR', 2.6),
-    'RD': ('RideL', 'RideL', 2.0),
-    'RB': ('RideRBell', 'RideR', 2.0),
-    'CH': ('China', 'OHL', 2.2),
+KITS = {
+    'muldjord': {
+        'repo': 'sfzinstruments/DrumGizmo.MuldjordKit', 'pfad': 'DrumGizmo/MuldjordKit/Samples/',
+        'mikros': ['AmbL', 'AmbR', 'Hihat', 'KdrumL', 'KdrumR', 'OHL', 'OHR', 'RideL', 'RideR',
+                   'Snare_bottom', 'Snare_top', 'Tom1', 'Tom2', 'Tom3', 'Tom4'],
+        # Stimme -> (Instrument-Ordner, Nahmikrofon, Länge in s)
+        'stimmen': {
+            'BD': ('KdrumL', 'KdrumL', 0.9), 'SN': ('Snare', 'Snare_top', 0.7),
+            'HH': ('HihatClosed', 'Hihat', 0.35), 'HO': ('HihatOpen', 'Hihat', 1.4),
+            'T1': ('Tom1', 'Tom1', 1.2), 'T2': ('Tom2', 'Tom2', 1.2), 'F1': ('Tom4', 'Tom4', 1.5),
+            'C1': ('CrashL', 'OHL', 2.6), 'C2': ('CrashR', 'OHR', 2.6), 'RD': ('RideL', 'RideL', 2.0),
+            'RB': ('RideRBell', 'RideR', 2.0), 'CH': ('China', 'OHL', 2.2),
+        },
+    },
+    'drs': {
+        'repo': 'sfzinstruments/DrumGizmo.DRSKit', 'pfad': 'DrumGizmo/DRSKit/Samples/',
+        'mikros': ['AmbL', 'AmbR', 'Hihat', 'Kdrum_back', 'Kdrum_front', 'OHL', 'OHR', 'Ride',
+                   'Snare_bottom', 'Snare_top', 'Tom1', 'Tom2', 'Tom3'],
+        'stimmen': {
+            'BD': ('Kdrum_without_contact', 'Kdrum_front', 0.9), 'SN': ('Snare', 'Snare_top', 0.7),
+            'SR': ('Snare_rim', 'Snare_top', 0.5),
+            'HH': ('Hihat_closed', 'Hihat', 0.35), 'HO': ('Hihat_open', 'Hihat', 1.4),
+            'HP': ('Hihat_foot', 'Hihat', 0.3),
+            'T1': ('Tom1', 'Tom1', 1.2), 'T2': ('Tom2', 'Tom2', 1.3), 'F1': ('Tom3', 'Tom3', 1.5),
+            'C1': ('Crash_left_tip', 'OHL', 2.6), 'C2': ('Crash_right_tip', 'OHR', 2.6),
+            'RD': ('Ride_tip', 'Ride', 2.0), 'RB': ('Ride_tip_bell', 'Ride', 2.0),
+        },
+    },
 }
-# Mikrofon-Gewichte in der Mono-Mischung; Trigger ist kein Mikrofon.
+# Mikrofon-Gewichte in der Mono-Mischung
 GEWICHT = {'OHL': 0.7, 'OHR': 0.7, 'AmbL': 0.45, 'AmbR': 0.45}
 NAH = 1.0
 UEBERSPRECHEN = 0.25
-MIKROS = ['AmbL', 'AmbR', 'Hihat', 'KdrumL', 'KdrumR', 'OHL', 'OHR', 'RideL', 'RideR',
-          'Snare_bottom', 'Snare_top', 'Tom1', 'Tom2', 'Tom3', 'Tom4']
 QUANTILE = (0.15, 0.55, 0.92)  # leise, mittel, laut
 
 
-def lade(cache: pathlib.Path, ordner: str, datei: str) -> pathlib.Path:
+def lade(kit: dict, cache: pathlib.Path, ordner: str, datei: str) -> pathlib.Path:
     ziel = cache / ordner / datei
     if not ziel.exists():
         ziel.parent.mkdir(parents=True, exist_ok=True)
-        url = ROH + urllib.parse.quote(f'{ordner}/{datei}')
+        url = f'https://raw.githubusercontent.com/{kit["repo"]}/master/{kit["pfad"]}' + urllib.parse.quote(f'{ordner}/{datei}')
         with urllib.request.urlopen(url, timeout=60) as r:
             ziel.write_bytes(r.read())
     return ziel
@@ -64,16 +79,15 @@ def spitze_db(f: pathlib.Path) -> float:
     return float(m.group(1)) if m else -99.0
 
 
-def schlaege(baum: list[str], ordner: str) -> list[int]:
-    nummern = {int(p.split('/')[-1].split('-')[0]) for p in baum if f'/Samples/{ordner}/' in p}
-    return sorted(nummern)
+def schlaege(kit: dict, baum: list[str], ordner: str) -> list[int]:
+    return sorted({int(p.split('/')[-1].split('-')[0]) for p in baum if p.startswith(kit['pfad'] + ordner + '/')})
 
 
-def mische(cache: pathlib.Path, ordner: str, nah: str, nr: int, laenge: float, ziel: pathlib.Path,
-           gain_db: float) -> None:
+def mische(kit: dict, cache: pathlib.Path, ordner: str, nah: str, nr: int, laenge: float,
+           ziel: pathlib.Path, gain_db: float) -> None:
     eingaenge, gewichte = [], []
-    for m in MIKROS:
-        f = lade(cache, ordner, f'{nr}-{ordner}-{m}.flac')
+    for m in kit['mikros']:
+        f = lade(kit, cache, ordner, f'{nr}-{ordner}-{m}.flac')
         eingaenge += ['-i', str(f)]
         gewichte.append(NAH if m == nah else GEWICHT.get(m, UEBERSPRECHEN))
     n = len(gewichte)
@@ -90,27 +104,30 @@ def mische(cache: pathlib.Path, ordner: str, nah: str, nr: int, laenge: float, z
 
 
 def main(argv: list[str]) -> int:
-    cache = pathlib.Path(argv[0]).resolve()
+    name, cache = argv[0], pathlib.Path(argv[1]).resolve() / argv[0]
+    kit = KITS[name]
+    ausgabe = HIER / name
+    ausgabe.mkdir(exist_ok=True)
     baum_datei = cache / 'baum.json'
     if not baum_datei.exists():
         cache.mkdir(parents=True, exist_ok=True)
-        url = f'https://api.github.com/repos/{REPO}/git/trees/master?recursive=1'
+        url = f'https://api.github.com/repos/{kit["repo"]}/git/trees/master?recursive=1'
         with urllib.request.urlopen(url, timeout=60) as r:
             baum = [t['path'] for t in json.load(r)['tree'] if t['type'] == 'blob']
         baum_datei.write_text(json.dumps(baum))
     baum = json.loads(baum_datei.read_text())
     auswahl = {}
-    for stimme, (ordner, nah, laenge) in STIMMEN.items():
-        pegel = sorted((spitze_db(lade(cache, ordner, f'{nr}-{ordner}-{nah}.flac')), nr)
-                       for nr in schlaege(baum, ordner))
+    for stimme, (ordner, nah, laenge) in kit['stimmen'].items():
+        pegel = sorted((spitze_db(lade(kit, cache, ordner, f'{nr}-{ordner}-{nah}.flac')), nr)
+                       for nr in schlaege(kit, baum, ordner))
         gewaehlt = [pegel[min(len(pegel) - 1, int(q * len(pegel)))] for q in QUANTILE]
         # gemeinsame Normalisierung: der laute Schlag landet bei etwa -3 dB (Mischung = Nah + Rest)
         gain = -3.0 - gewaehlt[-1][0] - 6.0
         for stufe, (db, nr) in enumerate(gewaehlt):
-            mische(cache, ordner, nah, nr, laenge, HIER / f'{stimme}_{stufe}.ogg', gain)
+            mische(kit, cache, ordner, nah, nr, laenge, ausgabe / f'{stimme}_{stufe}.ogg', gain)
         auswahl[stimme] = [{'schlag': nr, 'nah_db': db} for db, nr in gewaehlt]
-        print(stimme, ordner, [(nr, db) for db, nr in gewaehlt])
-    (HIER / 'auswahl.json').write_text(json.dumps(auswahl, indent=1, ensure_ascii=False) + '\n')
+        print(name, stimme, ordner, [(nr, db) for db, nr in gewaehlt])
+    (ausgabe / 'auswahl.json').write_text(json.dumps(auswahl, indent=1, ensure_ascii=False) + '\n')
     return 0
 
 
